@@ -109,6 +109,17 @@ export const createCourse = async (input: CreateCourseInput): Promise<CourseView
     select: courseSelect,
   });
 
+  if (created.semester != null) {
+    const sem = await prisma.semester.findUnique({ where: { number: created.semester }, select: { id: true } });
+    if (sem) {
+      await prisma.semesterCourse.upsert({
+        where: { unique_semester_course: { semesterId: sem.id, courseId: created.id } },
+        update: {},
+        create: { semesterId: sem.id, courseId: created.id },
+      });
+    }
+  }
+
   return toView(created);
 };
 
@@ -148,6 +159,17 @@ export const updateCourse = async (courseId: string, input: UpdateCourseInput): 
     },
     select: courseSelect,
   });
+
+  if (updated.semester != null) {
+    const sem = await prisma.semester.findUnique({ where: { number: updated.semester }, select: { id: true } });
+    if (sem) {
+      await prisma.semesterCourse.upsert({
+        where: { unique_semester_course: { semesterId: sem.id, courseId: updated.id } },
+        update: {},
+        create: { semesterId: sem.id, courseId: updated.id },
+      });
+    }
+  }
 
   return toView(updated);
 };
