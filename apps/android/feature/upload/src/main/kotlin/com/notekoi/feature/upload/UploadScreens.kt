@@ -214,7 +214,7 @@ class UploadViewModel @Inject constructor(
 @Composable
 fun ProgressiveUploadDialog(
     onDismiss: () -> Unit,
-    onEnqueued: () -> Unit,
+    onEnqueued: (String) -> Unit,
     preselectedCourseId: String? = null,
     preselectedFolderId: String? = null,
     viewModel: UploadViewModel = hiltViewModel(),
@@ -373,13 +373,13 @@ fun ProgressiveUploadDialog(
                         folderId = if (options.canUsePersonalFolders) selectedFolder?.id else null,
                         audience = selectedAudience,
                         description = description.takeIf { it.isNotBlank() },
-                        semesterCourseId = if (selectedCategory?.id != null) matchedSemesterCourse?.id else null,
+                        semesterCourseId = matchedSemesterCourse?.id,
                         categoryId = selectedCategory?.id,
                         tags = if (tags.isNotEmpty()) tags.joinToString(",") else null,
                         sessionIds = if (selectedAudience == "PERMITTED" && selectedSessions.isNotEmpty()) selectedSessions.joinToString(",") else null,
                         isProtected = isProtected,
                     )
-                    onEnqueued()
+                    onEnqueued(title.trim())
                 }
             },
             onCloseClick = onDismiss,

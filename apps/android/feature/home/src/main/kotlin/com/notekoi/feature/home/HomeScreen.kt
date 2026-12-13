@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -59,6 +60,15 @@ data class FailedUploadBanner(
     val title: String,
     val errorMessage: String,
     val retryData: androidx.work.Data,
+)
+
+data class ActiveUploadBanner(
+    val id: java.util.UUID,
+    val title: String,
+    val fileName: String,
+    val progress: Int,
+    val stage: String,
+    val isIndeterminate: Boolean,
 )
 
 data class HomeCourseItem(
@@ -111,6 +121,30 @@ class HomeViewModel @Inject constructor(
             FailedUploadBanner(title = title, errorMessage = error, retryData = data)
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val activeUploads: StateFlow<List<ActiveUploadBanner>> = workManager
+        .getWorkInfosByTagFlow(UploadWorker.TAG_UPLOAD)
+        .map { infos ->
+            infos
+                .filter { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.RUNNING }
+                .map { info ->
+                    val p = info.progress
+                    val title = p.getString(UploadWorker.KEY_TITLE) ?: "Uploading file"
+                    val fileName = p.getString(UploadWorker.KEY_FILE_NAME) ?: ""
+                    val progress = p.getInt(UploadWorker.KEY_PROGRESS, 0)
+                    val stage = p.getString(UploadWorker.KEY_STAGE)
+                        ?: if (info.state == WorkInfo.State.ENQUEUED) "Queued..." else "Uploading..."
+                    ActiveUploadBanner(
+                        id = info.id,
+                        title = title,
+                        fileName = fileName,
+                        progress = progress,
+                        stage = stage,
+                        isIndeterminate = info.state == WorkInfo.State.ENQUEUED || progress <= 0,
+                    )
+                }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
@@ -308,6 +342,10 @@ class HomeViewModel @Inject constructor(
     fun dismissFailedUpload() {
         workManager.pruneWork()
     }
+
+    fun cancelUpload(id: java.util.UUID) {
+        workManager.cancelWorkById(id)
+    }
 }
 
 @Composable
@@ -323,6 +361,7 @@ fun HomeScreen(
     val session by viewModel.session.collectAsStateWithLifecycle()
     val recent by viewModel.recentReading.collectAsStateWithLifecycle()
     val failedUpload by viewModel.failedUpload.collectAsStateWithLifecycle()
+    val activeUploads by viewModel.activeUploads.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     val authUser = (session as? SessionState.Authenticated)?.user
@@ -337,6 +376,7 @@ fun HomeScreen(
         uiState = uiState,
         recent = recent,
         failedUpload = failedUpload,
+        activeUploads = activeUploads,
         onRefresh = { viewModel.loadDashboard(isRefresh = true) },
         onOpenSavedOffline = onOpenSavedOffline,
         onOpenResubmit = onOpenResubmit,
@@ -346,6 +386,7 @@ fun HomeScreen(
         onOpenAdmin = onOpenAdmin,
         onRetryUpload = { viewModel.retryUpload(it) },
         onDismissFailedUpload = viewModel::dismissFailedUpload,
+        onCancelUpload = viewModel::cancelUpload,
     )
 }
 
@@ -366,6 +407,8 @@ fun HomeContent(
     onRetryUpload: (FailedUploadBanner) -> Unit,
     onDismissFailedUpload: () -> Unit,
     modifier: Modifier = Modifier,
+    activeUploads: List<ActiveUploadBanner> = emptyList(),
+    onCancelUpload: (java.util.UUID) -> Unit = {},
 ) {
     val auth = session as? SessionState.Authenticated
     val roles = auth?.user?.roles?.map { it.role } ?: emptyList()
@@ -384,6 +427,70 @@ fun HomeContent(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
+            if (activeUploads.isNotEmpty()) {
+                items(activeUploads, key = { "active_upload_${it.id}" }) { upload ->
+                    Card(
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.CloudUpload,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = upload.title,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    val statusText = if (upload.isIndeterminate) {
+                                        upload.stage
+                                    } else {
+                                        "${upload.stage} ${upload.progress}%"
+                                    }
+                                    Text(
+                                        text = listOfNotNull(
+                                            statusText,
+                                            upload.fileName.takeIf { it.isNotBlank() },
+                                        ).joinToString(" · "),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                TextButton(onClick = { onCancelUpload(upload.id) }) {
+                                    Text("Cancel")
+                                }
+                            }
+                            if (upload.isIndeterminate) {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            } else {
+                                LinearProgressIndicator(
+                                    progress = { (upload.progress / 100f).coerceIn(0f, 1f) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // =====================================================================
             // SECTION 1: SINGLE ACTIONABLE STATUS CARD (STRICT PRIORITY LADDER)
             // =====================================================================

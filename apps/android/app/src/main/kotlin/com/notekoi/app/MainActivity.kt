@@ -21,11 +21,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
 import com.notekoi.core.auth.SessionManager
 import com.notekoi.core.auth.SessionState
 import com.notekoi.core.database.DownloadedFileDao
@@ -56,6 +59,7 @@ import com.notekoi.feature.myspace.SavedOfflineScreen
 import com.notekoi.feature.resource.ResourceDetailScreen
 import com.notekoi.feature.review.ReviewDestinationHost
 import com.notekoi.feature.upload.ProgressiveUploadDialog
+import com.notekoi.feature.upload.UploadWorker
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -163,6 +167,27 @@ fun NoteKoiAppShell(
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     var isExpandedDrawerVisible by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val appContext = LocalContext.current.applicationContext
+
+    LaunchedEffect(Unit) {
+        val seenSucceededIds = mutableSetOf<java.util.UUID>()
+        var initialized = false
+        WorkManager.getInstance(appContext)
+            .getWorkInfosByTagFlow(UploadWorker.TAG_UPLOAD)
+            .collect { infos ->
+                if (!initialized) {
+                    infos.filter { it.state == WorkInfo.State.SUCCEEDED }.forEach { seenSucceededIds.add(it.id) }
+                    initialized = true
+                } else {
+                    infos.filter { it.state == WorkInfo.State.SUCCEEDED && seenSucceededIds.add(it.id) }
+                        .forEach { info ->
+                            val uploadedTitle = info.outputData.getString(UploadWorker.KEY_TITLE) ?: "File"
+                            snackbarHostState.showSnackbar("Uploaded \"$uploadedTitle\"")
+                        }
+                }
+            }
+    }
 
     LaunchedEffect(auth?.user?.id, auth?.user?.roles, isOffline) {
         if (auth != null && !isOffline) {
@@ -303,7 +328,12 @@ fun NoteKoiAppShell(
     if (showUploadDialog) {
         ProgressiveUploadDialog(
             onDismiss = { showUploadDialog = false },
-            onEnqueued = { showUploadDialog = false },
+            onEnqueued = { uploadedTitle ->
+                showUploadDialog = false
+                scope.launch {
+                    snackbarHostState.showSnackbar("Uploading \"$uploadedTitle\"...")
+                }
+            },
         )
     }
 
@@ -358,6 +388,7 @@ fun NoteKoiAppShell(
 
     val mainScaffoldContent: @Composable () -> Unit = {
         Scaffold(
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
                 NoteKoiTopAppBar(
