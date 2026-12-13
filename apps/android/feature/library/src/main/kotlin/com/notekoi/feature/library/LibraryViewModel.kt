@@ -371,7 +371,7 @@ class LibraryViewModel @Inject constructor(
                 }
                 val sessionsDeferred = async {
                     runCatching {
-                        api.listSessions(departmentId = deptId, status = "ACTIVE", pageSize = 100).data
+                        api.listSessions(departmentId = deptId, status = "active", pageSize = 100).data
                     }.getOrDefault(emptyList())
                 }
                 val coursesDeferred = async {
@@ -407,7 +407,7 @@ class LibraryViewModel @Inject constructor(
                     }.getOrDefault(emptyList())
                 }
                 val sessionsDeferred = async {
-                    runCatching { api.listSessions(status = "ACTIVE", pageSize = 100).data }.getOrDefault(emptyList())
+                    runCatching { api.listSessions(status = "active", pageSize = 100).data }.getOrDefault(emptyList())
                 }
                 val coursesDeferred = async {
                     runCatching { api.listCourses().data }.getOrDefault(emptyList())
@@ -435,7 +435,7 @@ class LibraryViewModel @Inject constructor(
             coroutineScope {
                 val sessionsDeferred = async {
                     runCatching {
-                        api.listSessions(departmentId = department?.id, status = "ACTIVE", pageSize = 100).data
+                        api.listSessions(departmentId = department?.id, status = "active", pageSize = 100).data
                     }.getOrDefault(emptyList())
                 }
                 val coursesDeferred = async {

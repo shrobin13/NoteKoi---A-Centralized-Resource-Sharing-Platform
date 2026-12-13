@@ -255,7 +255,7 @@ class MySpaceViewModel @Inject constructor(
                     async { runCatching { api.listPromotionRequests("PENDING").data }.getOrNull() }
                 } else null
                 val sessionsDeferred = if (isTeacher) {
-                    async { runCatching { api.listSessions(status = "ACTIVE", pageSize = 100).data }.getOrNull() }
+                    async { runCatching { api.listSessions(status = "active", pageSize = 100).data }.getOrNull() }
                 } else null
                 val folderResDeferred = if (canUseFolders && activeFolderId != null) {
                     async {
@@ -546,7 +546,7 @@ class MySpaceViewModel @Inject constructor(
         _uiState.update { it.copy(isBulkShareSheetOpen = true) }
         if (_uiState.value.availableSessions.isEmpty()) {
             viewModelScope.launch {
-                runCatching { api.listSessions(status = "ACTIVE", pageSize = 100).data }
+                runCatching { api.listSessions(status = "active", pageSize = 100).data }
                     .onSuccess { sessions ->
                         _uiState.update { it.copy(availableSessions = sessions) }
                     }
@@ -563,7 +563,7 @@ class MySpaceViewModel @Inject constructor(
         }
         if (_uiState.value.availableSessions.isEmpty()) {
             viewModelScope.launch {
-                runCatching { api.listSessions(status = "ACTIVE", pageSize = 100).data }
+                runCatching { api.listSessions(status = "active", pageSize = 100).data }
                     .onSuccess { sessions ->
                         _uiState.update { it.copy(availableSessions = sessions) }
                     }
