@@ -310,17 +310,23 @@ const driveUpload = async (input: StoreInput): Promise<StoredObject> => {
     Buffer.from(`\r\n--${boundary}--\r\n`),
   ]);
 
-  const response = await driveFetch(
-    "files?uploadType=multipart&supportsAllDrives=true&fields=id,webViewLink,webContentLink",
+  const token = await accessToken();
+  const uploadBaseUrl = config.drive.apiBaseUrl.replace(/\/drive\/v3\/?$/, "/upload/drive/v3");
+  const response = await fetch(
+    `${uploadBaseUrl}/files?uploadType=multipart&supportsAllDrives=true&fields=id,webViewLink,webContentLink`,
     {
       method: "POST",
-      headers: { "content-type": `multipart/related; boundary=${boundary}` },
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": `multipart/related; boundary=${boundary}`,
+      },
       body,
     },
   );
 
   if (!response.ok) {
-    throw new Error(`Google Drive upload failed (${response.status})`);
+    const errText = await response.text();
+    throw new Error(`Google Drive upload failed (${response.status}): ${errText}`);
   }
 
   const created = (await response.json()) as {
