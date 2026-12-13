@@ -571,8 +571,10 @@ fun AdminOverridesScreen(
     ) -> Unit,
     onForceDeleteResource: (String, String, () -> Unit) -> Unit,
 ) {
+    var showFiltersSheet by remember { mutableStateOf(false) }
     var showCollegePicker by remember { mutableStateOf(false) }
     var showDeptPicker by remember { mutableStateOf(false) }
+    var showAudiencePicker by remember { mutableStateOf(false) }
     var detailsTarget by remember { mutableStateOf<ResourceListItem?>(null) }
     var overrideTarget by remember { mutableStateOf<ResourceListItem?>(null) }
     var deleteTarget by remember { mutableStateOf<ResourceListItem?>(null) }
@@ -618,15 +620,27 @@ fun AdminOverridesScreen(
         )
     }
 
+    var draftCollege by remember(showFiltersSheet) { mutableStateOf(state.resourceCollegeFilter) }
+    var draftDept by remember(showFiltersSheet) { mutableStateOf(state.resourceDeptFilter) }
+    var draftAudience by remember(showFiltersSheet) { mutableStateOf(state.resourceAudienceFilter) }
+
+    val audienceLabel = mapOf(
+        "ALL" to "All audiences",
+        "PLATFORM" to "Platform",
+        "COLLEGE" to "College",
+        "PERMITTED" to "Permitted",
+        "PRIVATE" to "Private",
+    )
+
     if (showCollegePicker) {
-        val allOption = PickerOption("__ALL__", "All Colleges")
+        val allOption = PickerOption("__ALL__", "All colleges")
         val options = listOf(allOption) + state.activeColleges.map { PickerOption(it.id, it.name) }
         SearchableSingleSelectSheet(
             title = "College Filter",
             groups = listOf(PickerGroup("Colleges", options)),
-            selectedId = state.resourceCollegeFilter?.id ?: "__ALL__",
+            selectedId = draftCollege?.id ?: "__ALL__",
             onSelect = { opt ->
-                onSelectCollegeFilter(if (opt.id == "__ALL__") null else EntityRef(opt.id, opt.title))
+                draftCollege = if (opt.id == "__ALL__") null else EntityRef(opt.id, opt.title)
             },
             onDismiss = { showCollegePicker = false },
             totalCount = options.size,
@@ -634,18 +648,70 @@ fun AdminOverridesScreen(
     }
 
     if (showDeptPicker) {
-        val allOption = PickerOption("__ALL__", "All Departments")
+        val allOption = PickerOption("__ALL__", "All departments")
         val options = listOf(allOption) + state.activeDepartments.map { PickerOption(it.id, it.name) }
         SearchableSingleSelectSheet(
             title = "Department Filter",
             groups = listOf(PickerGroup("Departments", options)),
-            selectedId = state.resourceDeptFilter?.id ?: "__ALL__",
+            selectedId = draftDept?.id ?: "__ALL__",
             onSelect = { opt ->
-                onSelectDepartmentFilter(if (opt.id == "__ALL__") null else EntityRef(opt.id, opt.title))
+                draftDept = if (opt.id == "__ALL__") null else EntityRef(opt.id, opt.title)
             },
             onDismiss = { showDeptPicker = false },
             totalCount = options.size,
         )
+    }
+
+    if (showAudiencePicker) {
+        val options = listOf(
+            PickerOption("ALL", "All audiences"),
+            PickerOption("PLATFORM", "Platform"),
+            PickerOption("COLLEGE", "College"),
+            PickerOption("PERMITTED", "Permitted"),
+            PickerOption("PRIVATE", "Private"),
+        )
+        SearchableSingleSelectSheet(
+            title = "Audience Filter",
+            groups = listOf(PickerGroup("Audiences", options)),
+            selectedId = draftAudience,
+            onSelect = { opt -> draftAudience = opt.id },
+            onDismiss = { showAudiencePicker = false },
+            totalCount = options.size,
+        )
+    }
+
+    if (showFiltersSheet) {
+        AdminFilterBottomSheet(
+            onDismiss = { showFiltersSheet = false },
+            onReset = {
+                draftCollege = null
+                draftDept = null
+                draftAudience = "ALL"
+            },
+            onApply = {
+                if (draftCollege?.id != state.resourceCollegeFilter?.id) onSelectCollegeFilter(draftCollege)
+                if (draftDept?.id != state.resourceDeptFilter?.id) onSelectDepartmentFilter(draftDept)
+                if (draftAudience != state.resourceAudienceFilter) onSelectAudienceFilter(draftAudience)
+                showFiltersSheet = false
+            },
+            applyLabel = "Show results",
+        ) {
+            NoteKoiSelectorField(
+                label = "College",
+                selectedTitle = draftCollege?.name ?: "All colleges",
+                onClick = { showCollegePicker = true },
+            )
+            NoteKoiSelectorField(
+                label = "Department",
+                selectedTitle = draftDept?.name ?: "All departments",
+                onClick = { showDeptPicker = true },
+            )
+            NoteKoiSelectorField(
+                label = "Audience",
+                selectedTitle = audienceLabel[draftAudience] ?: "All audiences",
+                onClick = { showAudiencePicker = true },
+            )
+        }
     }
 
     detailsTarget?.let { item ->
@@ -704,57 +770,67 @@ fun AdminOverridesScreen(
         )
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            AdminSearchField(
-                query = state.resourceSearch,
-                onQueryChange = onSearchChange,
-                placeholder = "Search resources by title or tag...",
+    val activeChips = buildList {
+        state.resourceCollegeFilter?.let { college ->
+            add(AdminFilterChipSpec("college", college.name) { onSelectCollegeFilter(null) })
+        }
+        state.resourceDeptFilter?.let { dept ->
+            add(AdminFilterChipSpec("dept", dept.name) { onSelectDepartmentFilter(null) })
+        }
+        if (state.resourceAudienceFilter != "ALL") {
+            add(
+                AdminFilterChipSpec(
+                    "aud",
+                    audienceLabel[state.resourceAudienceFilter] ?: state.resourceAudienceFilter,
+                ) { onSelectAudienceFilter("ALL") },
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                NoteKoiSelectorField(
-                    label = "College",
-                    selectedTitle = state.resourceCollegeFilter?.name ?: "All Colleges",
-                    onClick = { showCollegePicker = true },
-                    modifier = Modifier.weight(1f),
-                )
-                NoteKoiSelectorField(
-                    label = "Department",
-                    selectedTitle = state.resourceDeptFilter?.name ?: "All Depts",
-                    onClick = { showDeptPicker = true },
-                    modifier = Modifier.weight(1f),
+        }
+    }
+
+    val stateTabs = listOf(
+        "ALL" to "All",
+        "PENDING" to "Pending",
+        "IN_REVIEW" to "In review",
+        "APPROVED" to "Approved",
+        "REJECTED" to "Rejected",
+    )
+    val selectedTabIndex = stateTabs.indexOfFirst { it.first == state.resourceStateFilter }.coerceAtLeast(0)
+    val hasAnyFilter = state.resourceSearch.isNotBlank() ||
+        activeChips.isNotEmpty() ||
+        state.resourceStateFilter != "ALL"
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        AdminFilterableSearchHeader(
+            query = state.resourceSearch,
+            onQueryChange = onSearchChange,
+            placeholder = "Search title or tag",
+            activeChips = activeChips,
+            countText = null,
+            onOpenFilters = { showFiltersSheet = true },
+        )
+
+        SecondaryScrollableTabRow(
+            selectedTabIndex = selectedTabIndex,
+            edgePadding = 12.dp,
+            containerColor = MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.primary,
+            divider = { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) },
+        ) {
+            stateTabs.forEachIndexed { index, (key, label) ->
+                Tab(
+                    selected = index == selectedTabIndex,
+                    onClick = { onSelectStateFilter(key) },
+                    text = {
+                        Text(
+                            text = label,
+                            fontWeight = if (index == selectedTabIndex) FontWeight.SemiBold else FontWeight.Medium,
+                        )
+                    },
+                    selectedContentColor = MaterialTheme.colorScheme.primary,
+                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
-
-        AdminFilterChipRow(
-            options = listOf(
-                "ALL" to "All Audiences",
-                "PLATFORM" to "Platform",
-                "COLLEGE" to "College",
-                "PERMITTED" to "Permitted",
-                "PRIVATE" to "Private",
-            ),
-            selectedKey = state.resourceAudienceFilter,
-            onSelect = onSelectAudienceFilter,
-        )
-        AdminFilterChipRow(
-            options = listOf(
-                "ALL" to "All States",
-                "APPROVED" to "Approved",
-                "PENDING" to "Pending",
-                "IN_REVIEW" to "In Review",
-                "REJECTED" to "Rejected",
-            ),
-            selectedKey = state.resourceStateFilter,
-            onSelect = onSelectStateFilter,
-        )
 
         when {
             state.isResourcesLoading -> NoteKoiLoadingState("Loading resources...")
@@ -768,8 +844,20 @@ fun AdminOverridesScreen(
                     if (state.filteredResources.isEmpty()) {
                         NoteKoiEmptyState(
                             title = "No matching resources",
-                            description = "Adjust search, college/department selectors, or audience/state filters.",
+                            description = "Try a different search or clear your filters.",
                             icon = Icons.Outlined.Tune,
+                            actionLabel = if (hasAnyFilter) "Clear filters" else null,
+                            onAction = if (hasAnyFilter) {
+                                {
+                                    onSearchChange("")
+                                    onSelectCollegeFilter(null)
+                                    onSelectDepartmentFilter(null)
+                                    onSelectAudienceFilter("ALL")
+                                    onSelectStateFilter("ALL")
+                                }
+                            } else {
+                                null
+                            },
                         )
                     } else {
                         LazyColumn(

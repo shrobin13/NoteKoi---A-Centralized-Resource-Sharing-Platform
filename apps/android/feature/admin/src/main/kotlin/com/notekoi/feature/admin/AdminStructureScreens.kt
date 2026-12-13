@@ -2,10 +2,13 @@ package com.notekoi.feature.admin
 
 import android.content.res.Configuration
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
@@ -15,6 +18,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -38,6 +42,7 @@ import com.notekoi.core.ui.components.NoteKoiLoadingState
 import com.notekoi.core.ui.components.NoteKoiModalBottomSheet
 import com.notekoi.core.ui.components.NoteKoiRowActionsSheet
 import com.notekoi.core.ui.components.NoteKoiSelectorField
+import com.notekoi.core.ui.components.NoteKoiUploadFab
 import com.notekoi.core.ui.components.PaginatedFooter
 import com.notekoi.core.ui.components.PickerGroup
 import com.notekoi.core.ui.components.PickerOption
@@ -336,6 +341,231 @@ private fun QuickJumpRow(
 }
 
 // =============================================================================
+// Shared Search + Filter Header & Filter Bottom Sheet (HTML/M3 Structure)
+// =============================================================================
+internal data class AdminFilterChipSpec(
+    val key: String,
+    val label: String,
+    val onRemove: () -> Unit,
+)
+
+@Composable
+internal fun AdminFilterableSearchHeader(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    placeholder: String,
+    activeChips: List<AdminFilterChipSpec>,
+    countText: String? = null,
+    onOpenFilters: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(28.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+                .height(52.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(start = 16.dp, end = 4.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Search,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.width(12.dp))
+                Box(
+                    contentAlignment = Alignment.CenterStart,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    if (query.isEmpty()) {
+                        Text(
+                            text = placeholder,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    BasicTextField(
+                        value = query,
+                        onValueChange = onQueryChange,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                            color = MaterialTheme.colorScheme.onSurface,
+                        ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (query.isNotEmpty()) {
+                    IconButton(
+                        onClick = { onQueryChange("") },
+                        modifier = Modifier.size(44.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Clear,
+                            contentDescription = "Clear search",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = onOpenFilters,
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    BadgedBox(
+                        badge = {
+                            if (activeChips.isNotEmpty()) {
+                                Badge(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                                ) {
+                                    Text(activeChips.size.toString())
+                                }
+                            }
+                        },
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.FilterList,
+                            contentDescription = "Filters",
+                            tint = if (activeChips.isNotEmpty()) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        if (activeChips.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                activeChips.forEach { chip ->
+                    Surface(
+                        onClick = chip.onRemove,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.height(32.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                        ) {
+                            Text(
+                                text = chip.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                            )
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = "Remove filter ${chip.label}",
+                                modifier = Modifier.size(15.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (countText != null) {
+            Text(
+                text = countText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AdminFilterBottomSheet(
+    onDismiss: () -> Unit,
+    onReset: () -> Unit,
+    onApply: () -> Unit,
+    applyLabel: String = "Apply",
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    NoteKoiModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = "Filters",
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+            )
+            content()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp, bottom = 12.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(
+                    onClick = onReset,
+                    modifier = Modifier.defaultMinSize(minHeight = 44.dp),
+                ) {
+                    Text("Reset", fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.width(8.dp))
+                Button(
+                    onClick = onApply,
+                    shape = RoundedCornerShape(22.dp),
+                    modifier = Modifier.defaultMinSize(minHeight = 44.dp),
+                ) {
+                    Text(applyLabel, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminStatusFilterField(
+    selectedStatus: String,
+    onSelectStatus: (String) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = "Status",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("active" to "Active", "all" to "All").forEach { (key, label) ->
+                FilterChip(
+                    selected = selectedStatus == key,
+                    onClick = { onSelectStatus(key) },
+                    label = { Text(label) },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.defaultMinSize(minHeight = 44.dp),
+                )
+            }
+        }
+    }
+}
+
+// =============================================================================
 // 2. ADMIN_COLLEGES — Colleges + Department Adoption
 // =============================================================================
 @OptIn(ExperimentalMaterial3Api::class)
@@ -354,6 +584,7 @@ fun AdminCollegesScreen(
     onAdoptDepartment: (String, String) -> Unit,
     onRemoveCollegeDepartment: (String, String) -> Unit,
 ) {
+    var showFiltersSheet by remember { mutableStateOf(false) }
     var showCreateSheet by remember { mutableStateOf(false) }
     var editTarget by remember { mutableStateOf<CollegeAdminItem?>(null) }
     var deleteTarget by remember { mutableStateOf<CollegeAdminItem?>(null) }
@@ -444,91 +675,93 @@ fun AdminCollegesScreen(
         )
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+    if (showFiltersSheet) {
+        var draftStatus by remember(showFiltersSheet) { mutableStateOf(state.collegeStatusFilter) }
+        AdminFilterBottomSheet(
+            onDismiss = { showFiltersSheet = false },
+            onReset = { draftStatus = "all" },
+            onApply = {
+                if (draftStatus != state.collegeStatusFilter) onSelectStatus(draftStatus)
+                showFiltersSheet = false
+            },
         ) {
-            AdminSearchField(
+            AdminStatusFilterField(
+                selectedStatus = draftStatus,
+                onSelectStatus = { draftStatus = it },
+            )
+        }
+    }
+
+    val activeChips = buildList {
+        if (state.collegeStatusFilter == "active") {
+            add(AdminFilterChipSpec("status", "Active") { onSelectStatus("all") })
+        }
+    }
+    val countText = if (state.visibleColleges.isEmpty()) {
+        "No colleges match. Try removing a filter."
+    } else {
+        "${state.visibleColleges.size} ${if (state.visibleColleges.size == 1) "college" else "colleges"}"
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            AdminFilterableSearchHeader(
                 query = state.collegeSearch,
                 onQueryChange = onSearchChange,
-                placeholder = "Search colleges by name...",
+                placeholder = "Search colleges",
+                activeChips = activeChips,
+                countText = countText,
+                onOpenFilters = { showFiltersSheet = true },
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("active" to "Active", "all" to "All").forEach { (key, label) ->
-                        FilterChip(
-                            selected = state.collegeStatusFilter == key,
-                            onClick = { onSelectStatus(key) },
-                            label = { Text(label) },
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                        )
-                    }
-                }
-                Button(
-                    onClick = { showCreateSheet = true },
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                ) {
-                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Add College")
-                }
-            }
-        }
 
-        when {
-            state.isCollegesLoading -> NoteKoiLoadingState("Loading colleges...")
-            state.collegesError != null -> NoteKoiErrorState(state.collegesError, onRetry = onRefresh)
-            else -> {
-                PullToRefreshBox(
-                    isRefreshing = state.isCollegesRefreshing,
-                    onRefresh = onRefresh,
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    if (state.visibleColleges.isEmpty()) {
-                        NoteKoiEmptyState(
-                            title = "No colleges found",
-                            description = "Add a college or adjust your search and status filter.",
-                            icon = Icons.Outlined.AccountBalance,
-                        )
-                    } else {
-                        LazyColumn(
-                            contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp),
-                            modifier = Modifier.fillMaxSize(),
-                        ) {
-                            items(state.visibleColleges, key = { it.id }) { college ->
-                                NoteKoiCompactListRow(
-                                    leadingBadge = college.name.trim().take(2).uppercase().ifBlank { "CL" },
-                                    badgeTone = if (college.isActive) FileRowTagTone.PRIMARY else FileRowTagTone.ERROR,
-                                    title = college.name,
-                                    subtitle = "${college.departmentCount} adopted depts · ${college.studentCount} students",
-                                    tags = listOf(
-                                        CompactRowTagSpec(
-                                            label = if (college.isActive) "Active" else "Inactive",
-                                            tone = if (college.isActive) FileRowTagTone.PRIMARY else FileRowTagTone.ERROR,
+            when {
+                state.isCollegesLoading -> NoteKoiLoadingState("Loading colleges...")
+                state.collegesError != null -> NoteKoiErrorState(state.collegesError, onRetry = onRefresh)
+                else -> {
+                    PullToRefreshBox(
+                        isRefreshing = state.isCollegesRefreshing,
+                        onRefresh = onRefresh,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        if (state.visibleColleges.isEmpty()) {
+                            NoteKoiEmptyState(
+                                title = "No colleges found",
+                                description = "Add a college or adjust your search and status filter.",
+                                icon = Icons.Outlined.AccountBalance,
+                            )
+                        } else {
+                            LazyColumn(
+                                contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp),
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                items(state.visibleColleges, key = { it.id }) { college ->
+                                    NoteKoiCompactListRow(
+                                        leadingBadge = college.name.trim().take(2).uppercase().ifBlank { "CL" },
+                                        badgeTone = if (college.isActive) FileRowTagTone.PRIMARY else FileRowTagTone.ERROR,
+                                        title = college.name,
+                                        subtitle = "${college.departmentCount} adopted depts · ${college.studentCount} students",
+                                        tags = listOf(
+                                            CompactRowTagSpec(
+                                                label = if (college.isActive) "Active" else "Inactive",
+                                                tone = if (college.isActive) FileRowTagTone.PRIMARY else FileRowTagTone.ERROR,
+                                            ),
                                         ),
-                                    ),
-                                    onClick = { onOpenDepartments(college) },
-                                    onMoreClick = { actionTarget = college },
-                                )
-                            }
+                                        onClick = { onOpenDepartments(college) },
+                                        onMoreClick = { actionTarget = college },
+                                    )
+                                }
 
-                            item(key = "colleges_footer") {
-                                PaginatedFooter(
-                                    isLoading = state.isCollegesLoadingMore,
-                                    hasMore = state.collegesHasMore,
-                                    onRetry = onLoadMore,
-                                    endOfListText = "End of colleges (${state.allColleges.size})",
-                                )
-                                LaunchedEffect(state.visibleColleges.size, state.collegesHasMore) {
-                                    if (state.collegesHasMore && !state.isCollegesLoadingMore) {
-                                        onLoadMore()
+                                item(key = "colleges_footer") {
+                                    PaginatedFooter(
+                                        isLoading = state.isCollegesLoadingMore,
+                                        hasMore = state.collegesHasMore,
+                                        onRetry = onLoadMore,
+                                        endOfListText = "End of colleges (${state.allColleges.size})",
+                                    )
+                                    LaunchedEffect(state.visibleColleges.size, state.collegesHasMore) {
+                                        if (state.collegesHasMore && !state.isCollegesLoadingMore) {
+                                            onLoadMore()
+                                        }
                                     }
                                 }
                             }
@@ -537,6 +770,14 @@ fun AdminCollegesScreen(
                 }
             }
         }
+
+        NoteKoiUploadFab(
+            onClick = { showCreateSheet = true },
+            label = "Add College",
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(16.dp),
+        )
     }
 }
 
@@ -766,6 +1007,7 @@ fun AdminDepartmentsScreen(
     onUpdateDepartment: (String, String, Boolean, () -> Unit) -> Unit,
     onDeleteDepartment: (String) -> Unit,
 ) {
+    var showFiltersSheet by remember { mutableStateOf(false) }
     var showCreateSheet by remember { mutableStateOf(false) }
     var editTarget by remember { mutableStateOf<DepartmentAdminItem?>(null) }
     var deleteTarget by remember { mutableStateOf<DepartmentAdminItem?>(null) }
@@ -834,91 +1076,93 @@ fun AdminDepartmentsScreen(
         )
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+    if (showFiltersSheet) {
+        var draftStatus by remember(showFiltersSheet) { mutableStateOf(state.departmentStatusFilter) }
+        AdminFilterBottomSheet(
+            onDismiss = { showFiltersSheet = false },
+            onReset = { draftStatus = "all" },
+            onApply = {
+                if (draftStatus != state.departmentStatusFilter) onSelectStatus(draftStatus)
+                showFiltersSheet = false
+            },
         ) {
-            AdminSearchField(
+            AdminStatusFilterField(
+                selectedStatus = draftStatus,
+                onSelectStatus = { draftStatus = it },
+            )
+        }
+    }
+
+    val activeChips = buildList {
+        if (state.departmentStatusFilter == "active") {
+            add(AdminFilterChipSpec("status", "Active") { onSelectStatus("all") })
+        }
+    }
+    val countText = if (state.visibleDepartments.isEmpty()) {
+        "No departments match. Try removing a filter."
+    } else {
+        "${state.visibleDepartments.size} ${if (state.visibleDepartments.size == 1) "department" else "departments"}"
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            AdminFilterableSearchHeader(
                 query = state.departmentSearch,
                 onQueryChange = onSearchChange,
-                placeholder = "Search departments...",
+                placeholder = "Search departments",
+                activeChips = activeChips,
+                countText = countText,
+                onOpenFilters = { showFiltersSheet = true },
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("active" to "Active", "all" to "All").forEach { (key, label) ->
-                        FilterChip(
-                            selected = state.departmentStatusFilter == key,
-                            onClick = { onSelectStatus(key) },
-                            label = { Text(label) },
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                        )
-                    }
-                }
-                Button(
-                    onClick = { showCreateSheet = true },
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                ) {
-                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Add Dept")
-                }
-            }
-        }
 
-        when {
-            state.isDepartmentsLoading -> NoteKoiLoadingState("Loading departments...")
-            state.departmentsError != null -> NoteKoiErrorState(state.departmentsError, onRetry = onRefresh)
-            else -> {
-                PullToRefreshBox(
-                    isRefreshing = state.isDepartmentsRefreshing,
-                    onRefresh = onRefresh,
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    if (state.visibleDepartments.isEmpty()) {
-                        NoteKoiEmptyState(
-                            title = "No departments found",
-                            description = "Create a global department or adjust your search filter.",
-                            icon = Icons.Outlined.Apartment,
-                        )
-                    } else {
-                        LazyColumn(
-                            contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp),
-                            modifier = Modifier.fillMaxSize(),
-                        ) {
-                            items(state.visibleDepartments, key = { it.id }) { dept ->
-                                NoteKoiCompactListRow(
-                                    leadingBadge = dept.name.trim().take(2).uppercase().ifBlank { "DP" },
-                                    badgeTone = if (dept.isActive) FileRowTagTone.PRIMARY else FileRowTagTone.ERROR,
-                                    title = dept.name,
-                                    subtitle = "${dept.collegeCount} colleges · ${dept.sessionCount} sessions · ${dept.courseCount} courses",
-                                    tags = listOf(
-                                        CompactRowTagSpec(
-                                            label = if (dept.isActive) "Active" else "Inactive",
-                                            tone = if (dept.isActive) FileRowTagTone.PRIMARY else FileRowTagTone.ERROR,
+            when {
+                state.isDepartmentsLoading -> NoteKoiLoadingState("Loading departments...")
+                state.departmentsError != null -> NoteKoiErrorState(state.departmentsError, onRetry = onRefresh)
+                else -> {
+                    PullToRefreshBox(
+                        isRefreshing = state.isDepartmentsRefreshing,
+                        onRefresh = onRefresh,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        if (state.visibleDepartments.isEmpty()) {
+                            NoteKoiEmptyState(
+                                title = "No departments found",
+                                description = "Create a global department or adjust your search filter.",
+                                icon = Icons.Outlined.Apartment,
+                            )
+                        } else {
+                            LazyColumn(
+                                contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp),
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                items(state.visibleDepartments, key = { it.id }) { dept ->
+                                    NoteKoiCompactListRow(
+                                        leadingBadge = dept.name.trim().take(2).uppercase().ifBlank { "DP" },
+                                        badgeTone = if (dept.isActive) FileRowTagTone.PRIMARY else FileRowTagTone.ERROR,
+                                        title = dept.name,
+                                        subtitle = "${dept.collegeCount} colleges · ${dept.sessionCount} sessions · ${dept.courseCount} courses",
+                                        tags = listOf(
+                                            CompactRowTagSpec(
+                                                label = if (dept.isActive) "Active" else "Inactive",
+                                                tone = if (dept.isActive) FileRowTagTone.PRIMARY else FileRowTagTone.ERROR,
+                                            ),
                                         ),
-                                    ),
-                                    onClick = { editTarget = dept },
-                                    onMoreClick = { actionTarget = dept },
-                                )
-                            }
+                                        onClick = { editTarget = dept },
+                                        onMoreClick = { actionTarget = dept },
+                                    )
+                                }
 
-                            item(key = "departments_footer") {
-                                PaginatedFooter(
-                                    isLoading = state.isDepartmentsLoadingMore,
-                                    hasMore = state.departmentsHasMore,
-                                    onRetry = onLoadMore,
-                                    endOfListText = "End of departments (${state.allDepartments.size})",
-                                )
-                                LaunchedEffect(state.visibleDepartments.size, state.departmentsHasMore) {
-                                    if (state.departmentsHasMore && !state.isDepartmentsLoadingMore) {
-                                        onLoadMore()
+                                item(key = "departments_footer") {
+                                    PaginatedFooter(
+                                        isLoading = state.isDepartmentsLoadingMore,
+                                        hasMore = state.departmentsHasMore,
+                                        onRetry = onLoadMore,
+                                        endOfListText = "End of departments (${state.allDepartments.size})",
+                                    )
+                                    LaunchedEffect(state.visibleDepartments.size, state.departmentsHasMore) {
+                                        if (state.departmentsHasMore && !state.isDepartmentsLoadingMore) {
+                                            onLoadMore()
+                                        }
                                     }
                                 }
                             }
@@ -927,6 +1171,14 @@ fun AdminDepartmentsScreen(
                 }
             }
         }
+
+        NoteKoiUploadFab(
+            onClick = { showCreateSheet = true },
+            label = "Add Dept",
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(16.dp),
+        )
     }
 }
 
@@ -1007,6 +1259,7 @@ fun AdminSessionsScreen(
     onDeleteSession: (String) -> Unit,
 ) {
     var showDeptFilterPicker by remember { mutableStateOf(false) }
+    var showFiltersSheet by remember { mutableStateOf(false) }
     var showCreateSheet by remember { mutableStateOf(false) }
     var editTarget by remember { mutableStateOf<SessionAdminItem?>(null) }
     var deleteTarget by remember { mutableStateOf<SessionAdminItem?>(null) }
@@ -1042,27 +1295,6 @@ fun AdminSessionsScreen(
             badgeTone = if (session.isActive) FileRowTagTone.PRIMARY else FileRowTagTone.ERROR,
             actions = actions,
             onDismiss = { actionTarget = null },
-        )
-    }
-
-    if (showDeptFilterPicker) {
-        val allOption = PickerOption(id = "__ALL__", title = "All Departments", subtitle = "Show sessions across every department")
-        val deptOptions = listOf(allOption) + state.allActiveDepartments.map {
-            PickerOption(id = it.id, title = it.name, subtitle = "${it.sessionCount} sessions")
-        }
-        SearchableSingleSelectSheet(
-            title = "Department Filter",
-            groups = listOf(PickerGroup("Departments", deptOptions)),
-            selectedId = state.sessionDeptFilter?.id ?: "__ALL__",
-            onSelect = { opt ->
-                if (opt.id == "__ALL__") {
-                    onSelectDepartmentFilter(null)
-                } else {
-                    onSelectDepartmentFilter(EntityRef(opt.id, opt.title))
-                }
-            },
-            onDismiss = { showDeptFilterPicker = false },
-            totalCount = deptOptions.size,
         )
     }
 
@@ -1105,114 +1337,142 @@ fun AdminSessionsScreen(
         )
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+    var draftDept by remember(showFiltersSheet) { mutableStateOf(state.sessionDeptFilter) }
+    var draftStatus by remember(showFiltersSheet) { mutableStateOf(state.sessionStatusFilter) }
+
+    if (showDeptFilterPicker) {
+        val allOption = PickerOption(id = "__ALL__", title = "All Departments", subtitle = "Show sessions across every department")
+        val deptOptions = listOf(allOption) + state.allActiveDepartments.map {
+            PickerOption(id = it.id, title = it.name, subtitle = "${it.sessionCount} sessions")
+        }
+        SearchableSingleSelectSheet(
+            title = "Department Filter",
+            groups = listOf(PickerGroup("Departments", deptOptions)),
+            selectedId = draftDept?.id ?: "__ALL__",
+            onSelect = { opt ->
+                draftDept = if (opt.id == "__ALL__") null else EntityRef(opt.id, opt.title)
+            },
+            onDismiss = { showDeptFilterPicker = false },
+            totalCount = deptOptions.size,
+        )
+    }
+
+    if (showFiltersSheet) {
+        AdminFilterBottomSheet(
+            onDismiss = { showFiltersSheet = false },
+            onReset = {
+                draftDept = null
+                draftStatus = "all"
+            },
+            onApply = {
+                if (draftDept?.id != state.sessionDeptFilter?.id) onSelectDepartmentFilter(draftDept)
+                if (draftStatus != state.sessionStatusFilter) onSelectStatus(draftStatus)
+                showFiltersSheet = false
+            },
         ) {
-            AdminSearchField(
-                query = state.sessionSearch,
-                onQueryChange = onSearchChange,
-                placeholder = "Search 100+ sessions...",
-            )
             NoteKoiSelectorField(
                 label = "Department",
-                selectedTitle = state.sessionDeptFilter?.name ?: "All Departments",
+                selectedTitle = draftDept?.name ?: "All Departments",
                 onClick = { showDeptFilterPicker = true },
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("active" to "Active", "all" to "All").forEach { (key, label) ->
-                        FilterChip(
-                            selected = state.sessionStatusFilter == key,
-                            onClick = { onSelectStatus(key) },
-                            label = { Text(label) },
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                        )
-                    }
-                }
-                Button(
-                    onClick = { showCreateSheet = true },
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                ) {
-                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Add Session")
-                }
-            }
+            AdminStatusFilterField(
+                selectedStatus = draftStatus,
+                onSelectStatus = { draftStatus = it },
+            )
         }
+    }
 
-        when {
-            state.isSessionsLoading -> NoteKoiLoadingState("Loading sessions...")
-            state.sessionsError != null -> NoteKoiErrorState(state.sessionsError, onRetry = onRefresh)
-            else -> {
-                PullToRefreshBox(
-                    isRefreshing = state.isSessionsRefreshing,
-                    onRefresh = onRefresh,
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    if (state.sessions.isEmpty()) {
-                        NoteKoiEmptyState(
-                            title = "No sessions found",
-                            description = "Create a batch session or adjust your department/search filters.",
-                            icon = Icons.Outlined.DateRange,
-                        )
-                    } else {
-                        LazyColumn(
-                            contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp),
-                            modifier = Modifier.fillMaxSize(),
-                        ) {
-                            items(state.sessions, key = { it.id }) { session ->
-                                val deptLabel = session.department?.name ?: session.departmentName
-                                val dateRange = when {
-                                    !session.startDate.isNullOrBlank() && !session.endDate.isNullOrBlank() ->
-                                        "${session.startDate} → ${session.endDate}"
-                                    !session.startDate.isNullOrBlank() -> "From ${session.startDate}"
-                                    !session.endDate.isNullOrBlank() -> "Until ${session.endDate}"
-                                    else -> null
-                                }
-                                val tags = buildList {
-                                    add(
-                                        CompactRowTagSpec(
-                                            label = if (session.isActive) "Active" else "Inactive",
-                                            tone = if (session.isActive) FileRowTagTone.PRIMARY else FileRowTagTone.ERROR,
-                                        ),
-                                    )
-                                    if (deptLabel.isNotBlank()) {
-                                        add(CompactRowTagSpec(deptLabel, FileRowTagTone.SECONDARY))
+    val activeChips = buildList {
+        state.sessionDeptFilter?.let { dept ->
+            add(AdminFilterChipSpec("dept", dept.name) { onSelectDepartmentFilter(null) })
+        }
+        if (state.sessionStatusFilter == "active") {
+            add(AdminFilterChipSpec("status", "Active") { onSelectStatus("all") })
+        }
+    }
+    val countText = if (state.sessions.isEmpty()) {
+        "No sessions match. Try removing a filter."
+    } else {
+        "${state.sessions.size} ${if (state.sessions.size == 1) "session" else "sessions"}"
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            AdminFilterableSearchHeader(
+                query = state.sessionSearch,
+                onQueryChange = onSearchChange,
+                placeholder = "Search sessions",
+                activeChips = activeChips,
+                countText = countText,
+                onOpenFilters = { showFiltersSheet = true },
+            )
+
+            when {
+                state.isSessionsLoading -> NoteKoiLoadingState("Loading sessions...")
+                state.sessionsError != null -> NoteKoiErrorState(state.sessionsError, onRetry = onRefresh)
+                else -> {
+                    PullToRefreshBox(
+                        isRefreshing = state.isSessionsRefreshing,
+                        onRefresh = onRefresh,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        if (state.sessions.isEmpty()) {
+                            NoteKoiEmptyState(
+                                title = "No sessions found",
+                                description = "Create a batch session or adjust your department/search filters.",
+                                icon = Icons.Outlined.DateRange,
+                            )
+                        } else {
+                            LazyColumn(
+                                contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp),
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                items(state.sessions, key = { it.id }) { session ->
+                                    val deptLabel = session.department?.name ?: session.departmentName
+                                    val dateRange = when {
+                                        !session.startDate.isNullOrBlank() && !session.endDate.isNullOrBlank() ->
+                                            "${session.startDate} → ${session.endDate}"
+                                        !session.startDate.isNullOrBlank() -> "From ${session.startDate}"
+                                        !session.endDate.isNullOrBlank() -> "Until ${session.endDate}"
+                                        else -> null
                                     }
+                                    val tags = buildList {
+                                        add(
+                                            CompactRowTagSpec(
+                                                label = if (session.isActive) "Active" else "Inactive",
+                                                tone = if (session.isActive) FileRowTagTone.PRIMARY else FileRowTagTone.ERROR,
+                                            ),
+                                        )
+                                        if (deptLabel.isNotBlank()) {
+                                            add(CompactRowTagSpec(deptLabel, FileRowTagTone.SECONDARY))
+                                        }
+                                    }
+                                    NoteKoiCompactListRow(
+                                        leadingBadge = "SES",
+                                        badgeTone = if (session.isActive) FileRowTagTone.PRIMARY else FileRowTagTone.ERROR,
+                                        title = session.name,
+                                        subtitle = listOfNotNull(
+                                            "${session.studentCount} students",
+                                            dateRange,
+                                        ).joinToString(" · "),
+                                        tags = tags,
+                                        onClick = { editTarget = session },
+                                        onMoreClick = { actionTarget = session },
+                                    )
                                 }
-                                NoteKoiCompactListRow(
-                                    leadingBadge = "SES",
-                                    badgeTone = if (session.isActive) FileRowTagTone.PRIMARY else FileRowTagTone.ERROR,
-                                    title = session.name,
-                                    subtitle = listOfNotNull(
-                                        "${session.studentCount} students",
-                                        dateRange,
-                                    ).joinToString(" · "),
-                                    tags = tags,
-                                    onClick = { editTarget = session },
-                                    onMoreClick = { actionTarget = session },
-                                )
-                            }
 
-                            item(key = "sessions_footer") {
-                                PaginatedFooter(
-                                    isLoading = state.isSessionsLoadingMore,
-                                    error = state.sessionsPaginationError,
-                                    hasMore = state.sessionsHasMore,
-                                    onRetry = onLoadMore,
-                                    endOfListText = "End of sessions (${state.sessionsTotal})",
-                                )
-                                LaunchedEffect(state.sessions.size, state.sessionsHasMore) {
-                                    if (state.sessionsHasMore && !state.isSessionsLoadingMore && state.sessionsPaginationError == null) {
-                                        onLoadMore()
+                                item(key = "sessions_footer") {
+                                    PaginatedFooter(
+                                        isLoading = state.isSessionsLoadingMore,
+                                        error = state.sessionsPaginationError,
+                                        hasMore = state.sessionsHasMore,
+                                        onRetry = onLoadMore,
+                                        endOfListText = "End of sessions (${state.sessionsTotal})",
+                                    )
+                                    LaunchedEffect(state.sessions.size, state.sessionsHasMore) {
+                                        if (state.sessionsHasMore && !state.isSessionsLoadingMore && state.sessionsPaginationError == null) {
+                                            onLoadMore()
+                                        }
                                     }
                                 }
                             }
@@ -1221,6 +1481,14 @@ fun AdminSessionsScreen(
                 }
             }
         }
+
+        NoteKoiUploadFab(
+            onClick = { showCreateSheet = true },
+            label = "Add Session",
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(16.dp),
+        )
     }
 }
 
@@ -1241,6 +1509,7 @@ private fun SessionFormSheet(
                 ?: initialDepartment,
         )
     }
+    var showFilters by remember { mutableStateOf(false) }
     var showDeptPicker by remember { mutableStateOf(false) }
     var name by remember(initialSession?.id) { mutableStateOf(initialSession?.name.orEmpty()) }
     var startDate by remember(initialSession?.id) { mutableStateOf(initialSession?.startDate.orEmpty()) }
@@ -1366,8 +1635,10 @@ fun AdminCoursesScreen(
     onUpdateCourse: (String, String, String?, Int?, Boolean, () -> Unit) -> Unit,
     onDeleteCourse: (String) -> Unit,
 ) {
+    var showFilters by remember { mutableStateOf(false) }
     var showDeptPicker by remember { mutableStateOf(false) }
     var showSemPicker by remember { mutableStateOf(false) }
+    var showFiltersSheet by remember { mutableStateOf(false) }
     var showCreateSheet by remember { mutableStateOf(false) }
     var editTarget by remember { mutableStateOf<CourseAdminItem?>(null) }
     var deleteTarget by remember { mutableStateOf<CourseAdminItem?>(null) }
@@ -1409,6 +1680,10 @@ fun AdminCoursesScreen(
         )
     }
 
+    var draftDept by remember(showFiltersSheet) { mutableStateOf(state.courseDeptFilter) }
+    var draftSem by remember(showFiltersSheet) { mutableStateOf(state.courseSemesterFilter) }
+    var draftStatus by remember(showFiltersSheet) { mutableStateOf(state.courseStatusFilter) }
+
     if (showDeptPicker) {
         val allOption = PickerOption(id = "__ALL__", title = "All Departments")
         val options = listOf(allOption) + state.allActiveDepartments.map {
@@ -1417,9 +1692,9 @@ fun AdminCoursesScreen(
         SearchableSingleSelectSheet(
             title = "Department Filter",
             groups = listOf(PickerGroup("Departments", options)),
-            selectedId = state.courseDeptFilter?.id ?: "__ALL__",
+            selectedId = draftDept?.id ?: "__ALL__",
             onSelect = { opt ->
-                onSelectDepartmentFilter(if (opt.id == "__ALL__") null else EntityRef(opt.id, opt.title))
+                draftDept = if (opt.id == "__ALL__") null else EntityRef(opt.id, opt.title)
             },
             onDismiss = { showDeptPicker = false },
             totalCount = options.size,
@@ -1433,13 +1708,45 @@ fun AdminCoursesScreen(
         SearchableSingleSelectSheet(
             title = "Semester Filter",
             groups = listOf(PickerGroup("Semesters", semOptions)),
-            selectedId = state.courseSemesterFilter?.toString() ?: "__ALL__",
+            selectedId = draftSem?.toString() ?: "__ALL__",
             onSelect = { opt ->
-                onSelectSemesterFilter(if (opt.id == "__ALL__") null else opt.id.toIntOrNull())
+                draftSem = if (opt.id == "__ALL__") null else opt.id.toIntOrNull()
             },
             onDismiss = { showSemPicker = false },
             totalCount = semOptions.size,
         )
+    }
+
+    if (showFiltersSheet) {
+        AdminFilterBottomSheet(
+            onDismiss = { showFiltersSheet = false },
+            onReset = {
+                draftDept = null
+                draftSem = null
+                draftStatus = "all"
+            },
+            onApply = {
+                if (draftDept?.id != state.courseDeptFilter?.id) onSelectDepartmentFilter(draftDept)
+                if (draftSem != state.courseSemesterFilter) onSelectSemesterFilter(draftSem)
+                if (draftStatus != state.courseStatusFilter) onSelectStatus(draftStatus)
+                showFiltersSheet = false
+            },
+        ) {
+            NoteKoiSelectorField(
+                label = "Department",
+                selectedTitle = draftDept?.name ?: "All Departments",
+                onClick = { showDeptPicker = true },
+            )
+            NoteKoiSelectorField(
+                label = "Semester",
+                selectedTitle = draftSem?.let { "Semester $it" } ?: "All Semesters",
+                onClick = { showSemPicker = true },
+            )
+            AdminStatusFilterField(
+                selectedStatus = draftStatus,
+                onSelectStatus = { draftStatus = it },
+            )
+        }
     }
 
     if (showCreateSheet) {
@@ -1481,120 +1788,94 @@ fun AdminCoursesScreen(
         )
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            AdminSearchField(
+    val activeChips = buildList {
+        state.courseDeptFilter?.let { dept ->
+            add(AdminFilterChipSpec("dept", dept.name) { onSelectDepartmentFilter(null) })
+        }
+        state.courseSemesterFilter?.let { sem ->
+            add(AdminFilterChipSpec("sem", "Semester $sem") { onSelectSemesterFilter(null) })
+        }
+        if (state.courseStatusFilter == "active") {
+            add(AdminFilterChipSpec("status", "Active") { onSelectStatus("all") })
+        }
+    }
+    val countText = if (state.visibleCourses.isEmpty()) {
+        "No courses match. Try removing a filter."
+    } else {
+        "${state.visibleCourses.size} ${if (state.visibleCourses.size == 1) "course" else "courses"}"
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            AdminFilterableSearchHeader(
                 query = state.courseSearch,
                 onQueryChange = onSearchChange,
-                placeholder = "Search courses...",
+                placeholder = "Search courses",
+                activeChips = activeChips,
+                countText = countText,
+                onOpenFilters = { showFiltersSheet = true },
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                NoteKoiSelectorField(
-                    label = "Department",
-                    selectedTitle = state.courseDeptFilter?.name ?: "All Departments",
-                    onClick = { showDeptPicker = true },
-                    modifier = Modifier.weight(1.4f),
-                )
-                NoteKoiSelectorField(
-                    label = "Semester",
-                    selectedTitle = state.courseSemesterFilter?.let { "Sem $it" } ?: "All",
-                    onClick = { showSemPicker = true },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("active" to "Active", "all" to "All").forEach { (key, label) ->
-                        FilterChip(
-                            selected = state.courseStatusFilter == key,
-                            onClick = { onSelectStatus(key) },
-                            label = { Text(label) },
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                        )
-                    }
-                }
-                Button(
-                    onClick = { showCreateSheet = true },
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                ) {
-                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Add Course")
-                }
-            }
-        }
 
-        when {
-            state.isCoursesLoading -> NoteKoiLoadingState("Loading courses...")
-            state.coursesError != null -> NoteKoiErrorState(state.coursesError, onRetry = onRefresh)
-            else -> {
-                PullToRefreshBox(
-                    isRefreshing = state.isCoursesRefreshing,
-                    onRefresh = onRefresh,
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    if (state.visibleCourses.isEmpty()) {
-                        NoteKoiEmptyState(
-                            title = "No courses found",
-                            description = "Create a course or adjust your filters.",
-                            icon = Icons.AutoMirrored.Outlined.MenuBook,
-                        )
-                    } else {
-                        LazyColumn(
-                            contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp),
-                            modifier = Modifier.fillMaxSize(),
-                        ) {
-                            items(state.visibleCourses, key = { it.id }) { course ->
-                                val tags = buildList {
-                                    add(
-                                        CompactRowTagSpec(
-                                            label = if (course.isActive) "Active" else "Inactive",
-                                            tone = if (course.isActive) FileRowTagTone.PRIMARY else FileRowTagTone.ERROR,
-                                        ),
+            when {
+                state.isCoursesLoading -> NoteKoiLoadingState("Loading courses...")
+                state.coursesError != null -> NoteKoiErrorState(state.coursesError, onRetry = onRefresh)
+                else -> {
+                    PullToRefreshBox(
+                        isRefreshing = state.isCoursesRefreshing,
+                        onRefresh = onRefresh,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        if (state.visibleCourses.isEmpty()) {
+                            NoteKoiEmptyState(
+                                title = "No courses found",
+                                description = "Create a course or adjust your filters.",
+                                icon = Icons.AutoMirrored.Outlined.MenuBook,
+                            )
+                        } else {
+                            LazyColumn(
+                                contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp),
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                items(state.visibleCourses, key = { it.id }) { course ->
+                                    val tags = buildList {
+                                        add(
+                                            CompactRowTagSpec(
+                                                label = if (course.isActive) "Active" else "Inactive",
+                                                tone = if (course.isActive) FileRowTagTone.PRIMARY else FileRowTagTone.ERROR,
+                                            ),
+                                        )
+                                        if (course.departmentName.isNotBlank()) {
+                                            add(CompactRowTagSpec(course.departmentName, FileRowTagTone.SECONDARY))
+                                        }
+                                        course.semester?.let { sem ->
+                                            add(CompactRowTagSpec("Sem $sem", FileRowTagTone.TERTIARY))
+                                        }
+                                    }
+                                    NoteKoiCompactListRow(
+                                        leadingBadge = course.name.trim().take(3).uppercase().ifBlank { "CRS" },
+                                        badgeTone = if (course.isActive) FileRowTagTone.PRIMARY else FileRowTagTone.ERROR,
+                                        title = course.name,
+                                        subtitle = listOfNotNull(
+                                            "${course.resourceCount} files",
+                                            course.description?.takeIf { it.isNotBlank() },
+                                        ).joinToString(" · "),
+                                        tags = tags,
+                                        onClick = { editTarget = course },
+                                        onMoreClick = { actionTarget = course },
                                     )
-                                    if (course.departmentName.isNotBlank()) {
-                                        add(CompactRowTagSpec(course.departmentName, FileRowTagTone.SECONDARY))
-                                    }
-                                    course.semester?.let { sem ->
-                                        add(CompactRowTagSpec("Sem $sem", FileRowTagTone.TERTIARY))
-                                    }
                                 }
-                                NoteKoiCompactListRow(
-                                    leadingBadge = course.name.trim().take(3).uppercase().ifBlank { "CRS" },
-                                    badgeTone = if (course.isActive) FileRowTagTone.PRIMARY else FileRowTagTone.ERROR,
-                                    title = course.name,
-                                    subtitle = listOfNotNull(
-                                        "${course.resourceCount} files",
-                                        course.description?.takeIf { it.isNotBlank() },
-                                    ).joinToString(" · "),
-                                    tags = tags,
-                                    onClick = { editTarget = course },
-                                    onMoreClick = { actionTarget = course },
-                                )
-                            }
 
-                            item(key = "courses_footer") {
-                                PaginatedFooter(
-                                    isLoading = state.isCoursesLoadingMore,
-                                    hasMore = state.coursesHasMore,
-                                    onRetry = onLoadMore,
-                                    endOfListText = "End of courses (${state.allCourses.size})",
-                                )
-                                LaunchedEffect(state.visibleCourses.size, state.coursesHasMore) {
-                                    if (state.coursesHasMore && !state.isCoursesLoadingMore) {
-                                        onLoadMore()
+                                item(key = "courses_footer") {
+                                    PaginatedFooter(
+                                        isLoading = state.isCoursesLoadingMore,
+                                        hasMore = state.coursesHasMore,
+                                        onRetry = onLoadMore,
+                                        endOfListText = "End of courses (${state.allCourses.size})",
+                                    )
+                                    LaunchedEffect(state.visibleCourses.size, state.coursesHasMore) {
+                                        if (state.coursesHasMore && !state.isCoursesLoadingMore) {
+                                            onLoadMore()
+                                        }
                                     }
                                 }
                             }
@@ -1603,6 +1884,14 @@ fun AdminCoursesScreen(
                 }
             }
         }
+
+        NoteKoiUploadFab(
+            onClick = { showCreateSheet = true },
+            label = "Add Course",
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(16.dp),
+        )
     }
 }
 
@@ -1622,6 +1911,7 @@ private fun CourseFormSheet(
             initialCourse?.let { EntityRef(it.departmentId, it.departmentName) } ?: initialDepartment,
         )
     }
+    var showFilters by remember { mutableStateOf(false) }
     var showDeptPicker by remember { mutableStateOf(false) }
     var name by remember(initialCourse?.id) { mutableStateOf(initialCourse?.name.orEmpty()) }
     var semesterText by remember(initialCourse?.id) { mutableStateOf(initialCourse?.semester?.toString().orEmpty()) }
@@ -1877,6 +2167,7 @@ fun AdminCatalogScreen(
     onDeleteCatalogCourse: (String) -> Unit,
 ) {
     var showSemPicker by remember { mutableStateOf(false) }
+    var showFilters by remember { mutableStateOf(false) }
     var showDeptPicker by remember { mutableStateOf(false) }
     var showAddSheet by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<SemesterCourseItem?>(null) }
