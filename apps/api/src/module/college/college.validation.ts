@@ -4,6 +4,8 @@ import { z } from "zod";
 export const collegeListQuerySchema = z.object({
   status: z.enum(["active", "all"]).default("active"),
   search: z.string().trim().min(1).max(120).optional(),
+  page: z.coerce.number().int().positive().optional(),
+  pageSize: z.coerce.number().int().positive().max(100).optional(),
 });
 
 /** `/colleges/:id` and `/colleges/:id/departments` (S1-B13, S2-B2). */

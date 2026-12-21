@@ -59,11 +59,15 @@ export const verificationListQuerySchema = z.object({
   departmentId: z.uuid("Select a valid department").optional(),
   sessionId: z.uuid("Select a valid session").optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
+  page: z.coerce.number().int().positive().optional(),
+  pageSize: z.coerce.number().int().positive().max(100).optional(),
 });
 
 export const batchStudentsQuerySchema = z.object({
   q: z.string().trim().max(120, "Search text is too long").optional(),
   limit: z.coerce.number().int().min(1).max(100).default(100),
+  page: z.coerce.number().int().positive().optional(),
+  pageSize: z.coerce.number().int().positive().max(100).optional(),
 }).strict();
 
 /** `POST .../students/:profileId/reject` and `.../teachers/:profileId/reject`. */
@@ -95,6 +99,8 @@ export const peopleListQuerySchema = z.object({
   sessionId: z.uuid("Select a valid session").optional(),
   q: z.string().trim().max(120, "Search text is too long").optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
+  page: z.coerce.number().int().positive().optional(),
+  pageSize: z.coerce.number().int().positive().max(100).optional(),
 });
 
 /** `GET /users/roles` (S2-B6). */
@@ -104,6 +110,8 @@ export const roleListQuerySchema = z.object({
   departmentId: z.uuid("Select a valid department").optional(),
   sessionId: z.uuid("Select a valid session").optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
+  page: z.coerce.number().int().positive().optional(),
+  pageSize: z.coerce.number().int().positive().max(100).optional(),
 });
 
 /** `POST /users/roles` — Sub Admin appoints a CR or Co-CR of one batch (S2-B6). */

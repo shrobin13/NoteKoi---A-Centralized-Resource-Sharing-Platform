@@ -12,9 +12,13 @@ import type {
 /** GET /api/v1/departments */
 export const listDepartments: RequestHandler = async (req, res) => {
   const { query } = getValidated<unknown, DepartmentListQueryInput>(res);
-  const departments = await departmentService.listDepartments(query, req.auth);
+  const result = await departmentService.listDepartments(query, req.auth);
 
-  sendResponse(res, { message: "Departments", data: departments, meta: { total: departments.length } });
+  if (Array.isArray(result)) {
+    sendResponse(res, { message: "Departments", data: result, meta: { total: result.length } });
+  } else {
+    sendResponse(res, { message: "Departments", data: result.items, meta: { ...result.meta } });
+  }
 };
 
 /** GET /api/v1/departments/:id */

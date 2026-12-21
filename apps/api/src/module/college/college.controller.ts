@@ -8,9 +8,13 @@ import type { CollegeListQueryInput, CreateCollegeInput, UpdateCollegeInput } fr
 /** GET /api/v1/colleges */
 export const listColleges: RequestHandler = async (req, res) => {
   const { query } = getValidated<unknown, CollegeListQueryInput>(res);
-  const colleges = await collegeService.listColleges(query, req.auth);
+  const result = await collegeService.listColleges(query, req.auth);
 
-  sendResponse(res, { message: "Colleges", data: colleges, meta: { total: colleges.length } });
+  if (Array.isArray(result)) {
+    sendResponse(res, { message: "Colleges", data: result, meta: { total: result.length } });
+  } else {
+    sendResponse(res, { message: "Colleges", data: result.items, meta: { ...result.meta } });
+  }
 };
 
 /** GET /api/v1/colleges/:id */

@@ -1,6 +1,7 @@
 import { isPlatformAdmin, type AuthUser } from "../../lib/authz.js";
 import { writeAuditLog } from "../../lib/audit.js";
 import { prisma } from "../../lib/prisma.js";
+import { buildPageMeta, resolvePageSkip, type PagedItems } from "../../utils/pagination.js";
 import { AppError } from "../../utils/AppError.js";
 import type {
   CollegeDepartmentsResponse,
@@ -46,15 +47,36 @@ const assertDirectoryViewer = (auth: AuthUser | undefined): void => {
  * S2-B2 — `GET /colleges`.
  * Public callers see active colleges only; `?status=all` is the admin directory.
  */
-export const listColleges = async (query: CollegeListQuery, auth?: AuthUser): Promise<CollegeView[]> => {
+export const listColleges = async (
+  query: CollegeListQuery,
+  auth?: AuthUser,
+): Promise<CollegeView[] | PagedItems<CollegeView>> => {
   if (query.status === "all") assertDirectoryViewer(auth);
 
+  const where = {
+    ...(query.status === "active" ? { isActive: true } : {}),
+    ...(query.search ? { name: { contains: query.search, mode: "insensitive" as const } } : {}),
+  };
+
+  if (query.page) {
+    const pageSize = query.pageSize ?? 50;
+    const [total, colleges] = await prisma.$transaction([
+      prisma.college.count({ where }),
+      prisma.college.findMany({
+        where,
+        skip: resolvePageSkip(query.page, pageSize),
+        take: pageSize,
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+        select: collegeSelect,
+      }),
+    ]);
+
+    return { items: colleges.map(toView), meta: buildPageMeta(query.page, pageSize, total) };
+  }
+
   const colleges = await prisma.college.findMany({
-    where: {
-      ...(query.status === "active" ? { isActive: true } : {}),
-      ...(query.search ? { name: { contains: query.search, mode: "insensitive" as const } } : {}),
-    },
-    orderBy: { name: "asc" },
+    where,
+    orderBy: [{ name: "asc" }, { id: "asc" }],
     select: collegeSelect,
   });
 

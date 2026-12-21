@@ -57,17 +57,17 @@ export const resubmitProfile: RequestHandler = async (req, res) => {
 /** GET /api/v1/users/verification/students */
 export const listStudentVerifications: RequestHandler = async (req, res) => {
   const { query } = getValidated<unknown, VerificationListQueryInput>(res);
-  const students = await userService.listStudentVerifications(requireAuth(req), query);
+  const result = await userService.listStudentVerifications(requireAuth(req), query);
 
-  sendResponse(res, { message: "Student registrations", data: students, meta: { total: students.length } });
+  sendResponse(res, { message: "Student registrations", data: result.items, meta: { ...result.meta } });
 };
 
 /** GET /api/v1/users/batch */
 export const listBatchStudents: RequestHandler = async (req, res) => {
   const { query } = getValidated<unknown, BatchStudentsQueryInput>(res);
-  const students = await userService.listBatchStudents(requireAuth(req), query);
+  const result = await userService.listBatchStudents(requireAuth(req), query);
 
-  sendResponse(res, { message: "Batch members", data: students, meta: { total: students.length } });
+  sendResponse(res, { message: "Batch members", data: result.items, meta: { ...result.meta } });
 };
 
 /** POST /api/v1/users/verification/students/:profileId/approve */
@@ -89,9 +89,9 @@ export const rejectStudent: RequestHandler = async (req, res) => {
 /** GET /api/v1/users/verification/teachers */
 export const listTeacherVerifications: RequestHandler = async (req, res) => {
   const { query } = getValidated<unknown, VerificationListQueryInput>(res);
-  const teachers = await userService.listTeacherVerifications(requireAuth(req), query);
+  const result = await userService.listTeacherVerifications(requireAuth(req), query);
 
-  sendResponse(res, { message: "Teacher registrations", data: teachers, meta: { total: teachers.length } });
+  sendResponse(res, { message: "Teacher registrations", data: result.items, meta: { ...result.meta } });
 };
 
 /** POST /api/v1/users/verification/teachers/:profileId/approve */
@@ -121,25 +121,25 @@ export const assignTeacherDepartments: RequestHandler = async (req, res) => {
 /** GET /api/v1/users/students */
 export const listStudents: RequestHandler = async (req, res) => {
   const { query } = getValidated<unknown, PeopleListQueryInput>(res);
-  const students = await userService.listStudents(requireAuth(req), query);
+  const result = await userService.listStudents(requireAuth(req), query);
 
-  sendResponse(res, { message: "Students", data: students, meta: { total: students.length } });
+  sendResponse(res, { message: "Students", data: result.items, meta: { ...result.meta } });
 };
 
 /** GET /api/v1/users/teachers */
 export const listTeachers: RequestHandler = async (req, res) => {
   const { query } = getValidated<unknown, PeopleListQueryInput>(res);
-  const teachers = await userService.listTeachers(requireAuth(req), query);
+  const result = await userService.listTeachers(requireAuth(req), query);
 
-  sendResponse(res, { message: "Teachers", data: teachers, meta: { total: teachers.length } });
+  sendResponse(res, { message: "Teachers", data: result.items, meta: { ...result.meta } });
 };
 
 /** GET /api/v1/users/roles */
 export const listRoles: RequestHandler = async (req, res) => {
   const { query } = getValidated<unknown, RoleListQueryInput>(res);
-  const roles = await userService.listRoles(requireAuth(req), query);
+  const result = await userService.listRoles(requireAuth(req), query);
 
-  sendResponse(res, { message: "Role assignments", data: roles, meta: { total: roles.length } });
+  sendResponse(res, { message: "Role assignments", data: result.items, meta: { ...result.meta } });
 };
 
 /** POST /api/v1/users/roles */

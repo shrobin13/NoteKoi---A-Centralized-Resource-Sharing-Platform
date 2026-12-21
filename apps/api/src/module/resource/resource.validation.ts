@@ -204,6 +204,8 @@ export const browseFilesQuerySchema = browseScopeSchema.extend({
   courseId: z.uuid("Select a valid course"),
   teacherProfileId: z.union([z.literal("none"), z.uuid()]),
   categoryName: z.string().trim().min(1).max(120),
+  page: z.coerce.number().int().positive().optional(),
+  pageSize: z.coerce.number().int().positive().max(100).optional(),
 });
 
 export type BrowseSemestersQuery = z.infer<typeof browseSemestersQuerySchema>;

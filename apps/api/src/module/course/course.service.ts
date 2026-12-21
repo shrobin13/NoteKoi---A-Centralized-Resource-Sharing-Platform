@@ -1,5 +1,6 @@
 import { isPlatformAdmin, type AuthUser } from "../../lib/authz.js";
 import { prisma } from "../../lib/prisma.js";
+import { buildPageMeta, resolvePageSkip, type PagedItems } from "../../utils/pagination.js";
 import { AppError } from "../../utils/AppError.js";
 import type { CourseListQuery, CourseView } from "./course.interface.js";
 import type { CreateCourseInput, UpdateCourseInput } from "./course.validation.js";
@@ -45,19 +46,40 @@ const toView = (row: CourseRow): CourseView => ({
  * S2-B4 — `GET /courses`.
  * Public callers see active courses; `?status=all` is Platform Admin only.
  */
-export const listCourses = async (query: CourseListQuery, auth?: AuthUser): Promise<CourseView[]> => {
+export const listCourses = async (
+  query: CourseListQuery,
+  auth?: AuthUser,
+): Promise<CourseView[] | PagedItems<CourseView>> => {
   if (query.status === "all" && !(auth && isPlatformAdmin(auth.roles))) {
     throw AppError.forbidden("Only a Platform Admin can include deactivated courses", "FORBIDDEN_ROLE");
   }
 
+  const where = {
+    ...(query.departmentId ? { departmentId: query.departmentId } : {}),
+    ...(query.status === "active" ? { isActive: true } : {}),
+    ...(query.semester ? { semester: query.semester } : {}),
+    ...(query.search ? { name: { contains: query.search, mode: "insensitive" as const } } : {}),
+  };
+
+  if (query.page) {
+    const pageSize = query.pageSize ?? 50;
+    const [total, courses] = await prisma.$transaction([
+      prisma.course.count({ where }),
+      prisma.course.findMany({
+        where,
+        skip: resolvePageSkip(query.page, pageSize),
+        take: pageSize,
+        orderBy: [{ semester: "asc" }, { name: "asc" }, { id: "asc" }],
+        select: courseSelect,
+      }),
+    ]);
+
+    return { items: courses.map(toView), meta: buildPageMeta(query.page, pageSize, total) };
+  }
+
   const courses = await prisma.course.findMany({
-    where: {
-      ...(query.departmentId ? { departmentId: query.departmentId } : {}),
-      ...(query.status === "active" ? { isActive: true } : {}),
-      ...(query.semester ? { semester: query.semester } : {}),
-      ...(query.search ? { name: { contains: query.search, mode: "insensitive" as const } } : {}),
-    },
-    orderBy: [{ semester: "asc" }, { name: "asc" }],
+    where,
+    orderBy: [{ semester: "asc" }, { name: "asc" }, { id: "asc" }],
     select: courseSelect,
   });
 

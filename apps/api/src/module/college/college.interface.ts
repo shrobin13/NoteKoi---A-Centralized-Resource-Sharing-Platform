@@ -29,6 +29,8 @@ export interface CollegeDetailResponse {
 export interface CollegeListQuery {
   status: "active" | "all";
   search?: string;
+  page?: number;
+  pageSize?: number;
 }
 
 /** Shape still returned by `GET /colleges/:id/departments` (register form, S1-B13). */

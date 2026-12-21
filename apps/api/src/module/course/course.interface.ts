@@ -20,4 +20,6 @@ export interface CourseListQuery {
   status: "active" | "all";
   search?: string;
   semester?: number;
+  page?: number;
+  pageSize?: number;
 }
