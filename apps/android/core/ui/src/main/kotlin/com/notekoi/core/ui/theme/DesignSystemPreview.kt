@@ -3,304 +3,282 @@ package com.notekoi.core.ui.theme
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material3.*
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.notekoi.core.ui.components.*
 
 /**
- * Design System Component Gallery Content:
- * Displays all shared NoteKoi M3 components across typography, color swatches,
- * top app bar, status cards, continue reading cards, course cards, resource cards,
- * status badges, and the single extended "+ Upload" FAB.
+ * Step 3 Token & Typography Preview:
+ * Visualizes Royal Plum & Gold (Light) and Nocturne Plum (Dark) theme tokens,
+ * extended semantic tokens, surface ladder, typography scale (>=12sp floor),
+ * progress contrast treatment, and 48dp minimum touch targets.
  */
 @Composable
 fun NoteKoiDesignSystemGallery(
     modeName: String,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MaterialTheme.colorScheme
+    val ext = NoteKoiTokens.colors
+    val spacing = NoteKoiTokens.spacing
+    val radii = NoteKoiTokens.radii
+    val sizes = NoteKoiTokens.sizes
+
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.background,
-        contentColor = MaterialTheme.colorScheme.onBackground,
+        color = colors.background,
+        contentColor = colors.onBackground,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+                .padding(bottom = spacing.xxl),
+            verticalArrangement = Arrangement.spacedBy(spacing.section),
         ) {
-            // Gallery Header
+            // Admin Header Token Sample
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                    .background(ext.adminHeader)
+                    .padding(horizontal = spacing.lg, vertical = spacing.lg),
+                verticalArrangement = Arrangement.spacedBy(spacing.xs),
             ) {
                 Text(
-                    text = "NoteKoi Design System",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.primary,
+                    text = "NoteKoi Theme Tokens",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = ext.onAdminHeader,
                 )
                 Text(
-                    text = "$modeName — Emerald Campus & Warm Paper (>=12sp floor, 48dp targets)",
+                    text = "$modeName · Outfit + DM Sans + IBM Plex Mono",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = ext.onAdminHeaderMuted,
+                )
+                Text(
+                    text = "Min text: 12sp · Min target: 48dp · Dynamic color: OFF",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ext.gold,
                 )
             }
 
-            // 1. Color Palette Swatches
+            // 1. Core Brand Palette
             Column(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(horizontal = spacing.lg),
+                verticalArrangement = Arrangement.spacedBy(spacing.sm),
             ) {
                 Text(
-                    text = "1. Color Tokens & Surface Ladder",
+                    text = "1. Brand & Core Tokens",
                     style = MaterialTheme.typography.titleMedium,
+                    color = colors.onBackground,
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.sm),
                 ) {
                     PaletteSwatch(
-                        name = "Emerald",
-                        hex = "#146C43",
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        textColor = MaterialTheme.colorScheme.onPrimary,
+                        name = "Primary",
+                        containerColor = colors.primary,
+                        textColor = colors.onPrimary,
                         modifier = Modifier.weight(1f),
                     )
                     PaletteSwatch(
-                        name = "Terracotta",
-                        hex = "#7D5236",
-                        containerColor = MaterialTheme.colorScheme.secondary,
-                        textColor = MaterialTheme.colorScheme.onSecondary,
+                        name = "Orchid",
+                        containerColor = ext.orchid,
+                        textColor = ext.onOrchid,
                         modifier = Modifier.weight(1f),
                     )
                     PaletteSwatch(
-                        name = "Amethyst",
-                        hex = "#674FA3",
-                        containerColor = MaterialTheme.colorScheme.tertiary,
-                        textColor = MaterialTheme.colorScheme.onTertiary,
+                        name = "Gold",
+                        containerColor = ext.gold,
+                        textColor = ext.onGold,
                         modifier = Modifier.weight(1f),
                     )
                 }
-
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.sm),
                 ) {
-                    SurfaceStepSwatch("Lowest", MaterialTheme.colorScheme.surfaceContainerLowest, Modifier.weight(1f))
-                    SurfaceStepSwatch("Low", MaterialTheme.colorScheme.surfaceContainerLow, Modifier.weight(1f))
-                    SurfaceStepSwatch("Base", MaterialTheme.colorScheme.surfaceContainer, Modifier.weight(1f))
-                    SurfaceStepSwatch("High", MaterialTheme.colorScheme.surfaceContainerHigh, Modifier.weight(1f))
-                    SurfaceStepSwatch("Highest", MaterialTheme.colorScheme.surfaceContainerHighest, Modifier.weight(1f))
+                    PaletteSwatch(
+                        name = "Active Tab",
+                        containerColor = ext.activeTab,
+                        textColor = ext.onActiveTab,
+                        modifier = Modifier.weight(1f),
+                    )
+                    PaletteSwatch(
+                        name = "Admin Hdr",
+                        containerColor = ext.adminHeader,
+                        textColor = ext.onAdminHeader,
+                        modifier = Modifier.weight(1f),
+                    )
+                    PaletteSwatch(
+                        name = "Secondary",
+                        containerColor = colors.secondary,
+                        textColor = colors.onSecondary,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
 
-            // 2. Top App Bar Sample
+            // 2. Surface Ladder
             Column(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(horizontal = spacing.lg),
+                verticalArrangement = Arrangement.spacedBy(spacing.sm),
             ) {
                 Text(
-                    text = "2. Top App Bar (Title, Search, Offline, Monogram Avatar)",
+                    text = "2. Surface Ladder",
                     style = MaterialTheme.typography.titleMedium,
+                    color = colors.onBackground,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                ) {
+                    SurfaceStepSwatch("Lowest", colors.surfaceContainerLowest, Modifier.weight(1f))
+                    SurfaceStepSwatch("Low", colors.surfaceContainerLow, Modifier.weight(1f))
+                    SurfaceStepSwatch("Base", colors.surfaceContainer, Modifier.weight(1f))
+                    SurfaceStepSwatch("High", colors.surfaceContainerHigh, Modifier.weight(1f))
+                    SurfaceStepSwatch("Max", colors.surfaceContainerHighest, Modifier.weight(1f))
+                }
+            }
+
+            // 3. Semantic Status & Progress
+            Column(
+                modifier = Modifier.padding(horizontal = spacing.lg),
+                verticalArrangement = Arrangement.spacedBy(spacing.sm),
+            ) {
+                Text(
+                    text = "3. Status Containers & Progress",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.onBackground,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                ) {
+                    SemanticPill("Success", ext.successContainer, ext.onSuccessContainer, Modifier.weight(1f))
+                    SemanticPill("Warning", ext.warningContainer, ext.onWarningContainer, Modifier.weight(1f))
+                    SemanticPill("Error", colors.errorContainer, colors.onErrorContainer, Modifier.weight(1f))
+                }
+                Surface(
+                    color = colors.surfaceContainer,
+                    shape = RoundedCornerShape(radii.md),
+                    border = BorderStroke(sizes.hairline, colors.outlineVariant),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(spacing.md),
+                        verticalArrangement = Arrangement.spacedBy(spacing.sm),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Reading progress",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                color = colors.onSurface,
+                            )
+                            Text(
+                                text = "68% · 12/18",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ext.progressText,
+                            )
+                        }
+                        LinearProgressIndicator(
+                            progress = { 0.68f },
+                            color = ext.progress,
+                            trackColor = ext.progressTrack,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(sizes.progressBarHeight)
+                                .clip(RoundedCornerShape(radii.pill)),
+                        )
+                    }
+                }
+            }
+
+            // 4. Typography Scale (Outfit / DM Sans / IBM Plex Mono)
+            Column(
+                modifier = Modifier.padding(horizontal = spacing.lg),
+                verticalArrangement = Arrangement.spacedBy(spacing.xs),
+            ) {
+                Text(
+                    text = "4. Typography Scale (>= 12sp floor)",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.onBackground,
                 )
                 Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    color = noteKoiCardContainerColor(),
+                    shape = RoundedCornerShape(radii.md),
+                    border = BorderStroke(sizes.hairline, colors.outlineVariant),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    NoteKoiTopAppBar(
-                        title = "Home",
-                        isOffline = true,
-                        userInitials = "AR",
-                        onSearchClick = {},
-                        onProfileOrSignInClick = {},
-                    )
+                    Column(
+                        modifier = Modifier.padding(spacing.lg),
+                        verticalArrangement = Arrangement.spacedBy(spacing.sm),
+                    ) {
+                        Text("Display Small · Outfit 24sp", style = MaterialTheme.typography.displaySmall, color = colors.onSurface)
+                        Text("Headline Small · Outfit 20sp", style = MaterialTheme.typography.headlineSmall, color = colors.onSurface)
+                        Text("Title Medium · Outfit 16sp", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                        Text("Body Large · DM Sans 16sp for readable long text.", style = MaterialTheme.typography.bodyLarge, color = colors.onSurface)
+                        Text("Body Medium · DM Sans 14sp primary metadata text.", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                        Text("Body Small · DM Sans 12sp minimum floor caption.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                        Text("LABEL SMALL · IBM PLEX MONO 12SP · CSE-3101 v2", style = MaterialTheme.typography.labelSmall, color = colors.primary)
+                    }
                 }
             }
 
-            // 3. Actionable Status Cards
+            // 5. Touch Target & Glass Fallback Preview
             Column(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(horizontal = spacing.lg),
+                verticalArrangement = Arrangement.spacedBy(spacing.sm),
             ) {
                 Text(
-                    text = "3. Actionable Status Cards (Tinted Containers, 22dp)",
+                    text = "5. 48dp Touch Target & Translucent Surface",
                     style = MaterialTheme.typography.titleMedium,
+                    color = colors.onBackground,
                 )
-                NoteKoiActionStatusCard(
-                    title = "You are offline",
-                    subtitle = "Saved files — including encrypted Protected notes — remain readable offline.",
-                    actionLabel = "Open Saved offline",
-                    icon = Icons.Outlined.CloudOff,
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    onAction = {},
-                )
-
-                val extended = LocalNoteKoiColors.current
-                NoteKoiActionStatusCard(
-                    title = "Verification pending",
-                    subtitle = "Your batch CR / Co-CR is reviewing your account. You can still browse Platform notes.",
-                    actionLabel = "Browse Library",
-                    icon = Icons.Outlined.HourglassTop,
-                    containerColor = extended.warningContainer,
-                    contentColor = extended.onWarningContainer,
-                    onAction = {},
-                )
-
-                NoteKoiActionStatusCard(
-                    title = "Profile verification rejected",
-                    subtitle = "Registration number (2303018) did not match CSE 2023-24 batch sheet.",
-                    actionLabel = "Edit & Resubmit",
-                    icon = Icons.Outlined.ErrorOutline,
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                    onAction = {},
-                )
-            }
-
-            // 4. Continue Reading Cards
-            Column(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = "4. Continue Reading Cards (Horizontal Carousel, 238dp)",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                Surface(
+                    color = ext.glassFill,
+                    shape = RoundedCornerShape(radii.lg),
+                    border = BorderStroke(sizes.hairline, ext.glassBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = sizes.minTouchTarget),
                 ) {
-                    NoteKoiContinueReadingCard(
-                        title = "Graph Algorithms — Sir's Slides",
-                        courseLabel = "CSE-3101",
-                        versionLabel = "v2 • PDF",
-                        isProtected = true,
-                        statusLabel = "Saved offline",
-                        statusIcon = Icons.Outlined.DownloadDone,
-                        onClick = {},
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-
-            // 5. Course Card
-            Column(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = "5. Course Card (Mono code pill, Outfit title, 20dp)",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                NoteKoiCourseCard(
-                    codeLabel = "CSE-3101",
-                    title = "Operating Systems & System Architecture",
-                    subtitle = "Dr. Mahmudul Hasan • 18 files",
-                    fileCount = 18,
-                    onClick = {},
-                )
-            }
-
-            // 6. Resource Cards
-            Column(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = "6. Resource Cards (File badge, mono stats, Protected pill)",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                NoteKoiResourceCard(
-                    title = "Operating Systems Lab Manual — Synchronization",
-                    courseName = "CSE-3101",
-                    uploaderName = "Arafat Rahman",
-                    fileTypeBadge = "PDF",
-                    monoMeta = "v1 • 4.2 MB",
-                    isProtected = true,
-                    statusLabel = "Approved",
-                    statusIcon = Icons.Outlined.CheckCircle,
-                    onClick = {},
-                )
-
-                NoteKoiResourceCard(
-                    title = "DBMS Normalization Practice Sheet",
-                    courseName = "CSE-3102",
-                    uploaderName = "Arafat Rahman",
-                    fileTypeBadge = "DOCX",
-                    monoMeta = "v1 • 1.8 MB",
-                    isProtected = false,
-                    statusLabel = "Rejected",
-                    statusIcon = Icons.Outlined.Error,
-                    rejectionReason = "Scan is too blurry to read table schemas.",
-                    onClick = {},
-                )
-            }
-
-            // 7. Status Badges & Pills
-            Column(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = "7. Status Badges (Never icon-only, >=12sp floor)",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ProtectedBadge()
-                    NoteKoiStatusBadge(
-                        label = "Saved offline",
-                        icon = Icons.Outlined.DownloadDone,
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                    NoteKoiStatusBadge(
-                        label = "Pending",
-                        icon = Icons.Outlined.HourglassTop,
-                        containerColor = LocalNoteKoiColors.current.warningContainer,
-                        contentColor = LocalNoteKoiColors.current.onWarningContainer,
-                    )
-                }
-            }
-
-            // 8. Single Extended Upload FAB
-            Column(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = "8. Navigation Chrome & Single Extended '+ Upload' FAB",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    NoteKoiUploadFab(onClick = {})
+                    Box(
+                        modifier = Modifier.padding(horizontal = spacing.lg, vertical = spacing.md),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        Text(
+                            text = "GlassSurface fallback token (API 26–30 safe)",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.onSurface,
+                        )
+                    }
                 }
             }
         }
@@ -310,25 +288,37 @@ fun NoteKoiDesignSystemGallery(
 @Composable
 private fun PaletteSwatch(
     name: String,
-    hex: String,
     containerColor: Color,
     textColor: Color,
     modifier: Modifier = Modifier,
 ) {
+    val radii = NoteKoiTokens.radii
+    val spacing = NoteKoiTokens.spacing
     Surface(
         color = containerColor,
         contentColor = textColor,
-        shape = RoundedCornerShape(12.dp),
-        modifier = modifier.height(60.dp),
+        shape = RoundedCornerShape(radii.md),
+        border = BorderStroke(NoteKoiTokens.sizes.hairline, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier.height(64.dp),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(8.dp),
+                .padding(spacing.sm),
             verticalArrangement = Arrangement.Center,
         ) {
-            Text(text = name, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
-            Text(text = hex, style = NoteKoiMonoStyle.copy(fontSize = 11.sp, lineHeight = 14.sp), color = textColor.copy(alpha = 0.85f))
+            Text(
+                text = name,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = containerColor.toHexString(),
+                style = NoteKoiMonoStyle,
+                color = textColor,
+                maxLines = 1,
+            )
         }
     }
 }
@@ -339,53 +329,85 @@ private fun SurfaceStepSwatch(
     color: Color,
     modifier: Modifier = Modifier,
 ) {
+    val radii = NoteKoiTokens.radii
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(NoteKoiTokens.spacing.xs),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(32.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .height(36.dp)
+                .clip(RoundedCornerShape(radii.sm))
                 .background(color)
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp)),
+                .border(NoteKoiTokens.sizes.hairline, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(radii.sm)),
         )
         Text(
             text = name,
-            style = NoteKoiMonoStyle.copy(fontSize = 10.sp, lineHeight = 12.sp),
+            style = NoteKoiMonoStyle,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
-// =============================================================================
-// ANDROID STUDIO SPLIT PREVIEWS
-// =============================================================================
+@Composable
+private fun SemanticPill(
+    label: String,
+    containerColor: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        color = containerColor,
+        contentColor = contentColor,
+        shape = RoundedCornerShape(NoteKoiTokens.radii.sm),
+        modifier = modifier.defaultMinSize(minHeight = NoteKoiTokens.sizes.minTouchTarget),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(horizontal = NoteKoiTokens.spacing.sm),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+private fun Color.toHexString(): String {
+    val r = (red * 255f + 0.5f).toInt().coerceIn(0, 255)
+    val g = (green * 255f + 0.5f).toInt().coerceIn(0, 255)
+    val b = (blue * 255f + 0.5f).toInt().coerceIn(0, 255)
+    return "#%02X%02X%02X".format(r, g, b)
+}
 
 @Preview(
-    name = "Warm Paper (Light)",
+    name = "Royal Plum & Gold (Light)",
     showBackground = true,
     widthDp = 390,
-    heightDp = 1200,
+    heightDp = 960,
 )
 @Composable
 fun DesignSystemGalleryLightPreview() {
     NoteKoiTheme(darkTheme = false) {
-        NoteKoiDesignSystemGallery(modeName = "Warm Paper (Light)")
+        NoteKoiDesignSystemGallery(modeName = "Royal Plum & Gold (Light)")
     }
 }
 
 @Preview(
-    name = "Pine Charcoal (Dark)",
+    name = "Nocturne Plum (Dark)",
     showBackground = true,
     widthDp = 390,
-    heightDp = 1200,
+    heightDp = 960,
 )
 @Composable
 fun DesignSystemGalleryDarkPreview() {
     NoteKoiTheme(darkTheme = true) {
-        NoteKoiDesignSystemGallery(modeName = "Pine Charcoal (Dark)")
+        NoteKoiDesignSystemGallery(modeName = "Nocturne Plum (Dark)")
     }
 }
