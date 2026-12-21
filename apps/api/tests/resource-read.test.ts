@@ -453,7 +453,7 @@ describeWithDatabase("resources: browse and search (S3-B4)", () => {
     expect(new Set(ids(response.body))).toEqual(new Set([f.platform.id, f.collegeA.id]));
   });
 
-  it("widens COLLEGE to every college only after the student opts in", async () => {
+  it("keeps COLLEGE strictly isolated even when includeOtherColleges is enabled", async () => {
     const before = await browse({}, cookies.studentB);
 
     expect(new Set(ids(before.body))).toEqual(new Set([f.platform.id, f.collegeB.id]));
@@ -463,9 +463,8 @@ describeWithDatabase("resources: browse and search (S3-B4)", () => {
     try {
       const after = await browse({}, cookies.studentB);
 
-      expect(new Set(ids(after.body))).toEqual(
-        new Set([f.platform.id, f.collegeB.id, f.collegeA.id]),
-      );
+      expect(new Set(ids(after.body))).toEqual(new Set([f.platform.id, f.collegeB.id]));
+      expect(ids(after.body)).not.toContain(f.collegeA.id);
     } finally {
       await toggleOtherColleges(emailOf("b"), false);
     }
