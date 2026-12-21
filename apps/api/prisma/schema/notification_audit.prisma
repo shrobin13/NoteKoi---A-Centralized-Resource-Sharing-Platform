@@ -10,6 +10,9 @@ model AuditLog {
   actor         User     @relation(fields: [actorId], references: [id])
 
   @@index([actorId, createdAt], name: "audit_log_actor_created_at_idx")
+  @@index([createdAt(sort: Desc)], name: "audit_log_created_at_idx")
+  @@index([action, createdAt(sort: Desc)], name: "audit_log_action_created_at_idx")
+  @@index([targetType, targetId], name: "audit_log_target_idx")
   @@map("audit_logs")
 }
 

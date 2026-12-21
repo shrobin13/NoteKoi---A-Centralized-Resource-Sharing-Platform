@@ -59,6 +59,7 @@ model Resource {
   @@index([state, departmentId, sessionId, createdAt], name: "idx_resource_state_department_session_createdAt")
   /// SE-4: listing a course by audience + state inside one college.
   @@index([collegeId, audience, state, courseId], name: "idx_resource_college_audience_state_course")
+  @@index([audience, state, createdAt(sort: Desc)], name: "idx_resource_audience_state_created_at")
   @@map("resources")
 }
 
