@@ -453,14 +453,15 @@ fun NoteKoiFileRow(
                     overflow = TextOverflow.Ellipsis,
                 )
 
-                // Line 2: Concise 1-line metadata with optional cross-college secondary accent
+                // Line 2: Compact metadata (wraps up to 2 lines); omit redundant same-college name when metaPrefix is present
                 val secondaryColor = MaterialTheme.colorScheme.secondary
                 val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
+                val showCollegeName = !collegeName.isNullOrBlank() && (isCrossCollege || metaPrefix.isBlank())
                 val metaAnnotated = buildAnnotatedString {
                     withStyle(SpanStyle(color = mutedColor)) {
                         append(metaPrefix)
                     }
-                    if (!collegeName.isNullOrBlank()) {
+                    if (showCollegeName) {
                         if (metaPrefix.isNotEmpty()) {
                             withStyle(SpanStyle(color = mutedColor)) {
                                 append(" · ")
@@ -483,7 +484,7 @@ fun NoteKoiFileRow(
                             fontSize = 12.sp,
                             lineHeight = 16.sp,
                         ),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }

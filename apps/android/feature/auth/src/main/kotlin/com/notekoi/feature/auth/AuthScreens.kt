@@ -1,15 +1,21 @@
 package com.notekoi.feature.auth
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.*
@@ -18,11 +24,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -53,6 +62,10 @@ fun AuthFlowScreen(
     viewModel: AuthViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    BackHandler(enabled = state.step != AuthStep.LOGIN) {
+        viewModel.setStep(AuthStep.LOGIN)
+    }
 
     AuthContent(
         state = state,
@@ -343,6 +356,7 @@ fun RateLimitBanner(
 /**
  * 1. Login Section (Crisp Paper Card on Warm Canvas)
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LoginSection(
     state: AuthUiState,
@@ -355,8 +369,19 @@ fun LoginSection(
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var showValidationErrors by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    val scope = rememberCoroutineScope()
+    val signInBringIntoViewRequester = remember { BringIntoViewRequester() }
 
     val disabledForRateLimit = state.retryAfterSeconds > 0
+    val submitLogin: () -> Unit = {
+        if (email.isBlank() || password.isBlank()) {
+            showValidationErrors = true
+        } else if (!state.isLoading && !disabledForRateLimit) {
+            focusManager.clearFocus()
+            onLogin(email.trim(), password)
+        }
+    }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -405,7 +430,10 @@ fun LoginSection(
                     } else null,
                     shape = RoundedCornerShape(14.dp),
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Email,
+                        imeAction = ImeAction.Next,
+                    ),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = MaterialTheme.colorScheme.surface,
                         unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.55f),
@@ -445,14 +473,25 @@ fun LoginSection(
                         visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                         shape = RoundedCornerShape(14.dp),
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            imeAction = ImeAction.Done,
+                        ),
+                        keyboardActions = KeyboardActions(onDone = { submitLogin() }),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = MaterialTheme.colorScheme.surface,
                             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.55f),
                             focusedBorderColor = MaterialTheme.colorScheme.primary,
                             unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
                         ),
-                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 52.dp)
+                            .onFocusEvent { event ->
+                                if (event.isFocused) {
+                                    scope.launch { signInBringIntoViewRequester.bringIntoView() }
+                                }
+                            },
                     )
 
                     Row(
@@ -473,13 +512,7 @@ fun LoginSection(
                 }
 
                 Button(
-                    onClick = {
-                        if (email.isBlank() || password.isBlank()) {
-                            showValidationErrors = true
-                        } else {
-                            onLogin(email.trim(), password)
-                        }
-                    },
+                    onClick = submitLogin,
                     enabled = !state.isLoading && !disabledForRateLimit,
                     shape = RoundedCornerShape(999.dp),
                     colors = ButtonDefaults.buttonColors(
@@ -488,7 +521,8 @@ fun LoginSection(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = 52.dp),
+                        .defaultMinSize(minHeight = 52.dp)
+                        .bringIntoViewRequester(signInBringIntoViewRequester),
                 ) {
                     Text(
                         text = if (disabledForRateLimit) "Wait ${state.retryAfterSeconds}s"
@@ -645,7 +679,10 @@ fun RegisterSection(
                     placeholder = { Text(if (isStudent) "arafat.cse23@rc.edu.bd" else "mahmud.cse@rc.edu.bd") },
                     shape = RoundedCornerShape(14.dp),
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Email,
+                        imeAction = ImeAction.Next,
+                    ),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = MaterialTheme.colorScheme.surface,
                         unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.55f),
@@ -1096,7 +1133,10 @@ fun ForgotPasswordSection(
                     placeholder = { Text("name@college.edu.bd") },
                     shape = RoundedCornerShape(14.dp),
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Email,
+                        imeAction = ImeAction.Next,
+                    ),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = MaterialTheme.colorScheme.surface,
                         unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.55f),
@@ -1317,6 +1357,10 @@ fun ResubmitProfileDialog(
     viewModel: AuthViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    BackHandler(enabled = state.step != AuthStep.LOGIN) {
+        viewModel.setStep(AuthStep.LOGIN)
+    }
     var regNo by remember { mutableStateOf(user.profile?.regNo.orEmpty()) }
     var selectedCollege by remember { mutableStateOf(user.profile?.college) }
     var selectedDepartment by remember { mutableStateOf(user.profile?.department) }

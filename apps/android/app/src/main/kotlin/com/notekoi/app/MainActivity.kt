@@ -149,6 +149,7 @@ fun NoteKoiAppShell(
     var showResubmitDialog by remember { mutableStateOf(false) }
     var showSignOutConfirm by remember { mutableStateOf(false) }
     var showInboxOverlay by remember { mutableStateOf(false) }
+    var isLibraryCourseDetailOpen by remember { mutableStateOf(false) }
 
     val inboxViewModel: InboxViewModel = hiltViewModel()
     val inboxState by inboxViewModel.uiState.collectAsStateWithLifecycle()
@@ -163,6 +164,15 @@ fun NoteKoiAppShell(
     val authoritySections = remember(auth?.user) { authoritySectionsFor(auth?.user) }
     val hasAuthorityAccess = authoritySections.isNotEmpty()
     var activeAuthorityDestination by remember(auth?.user?.id) { mutableStateOf<AuthorityDestination?>(null) }
+    val authorityHistory = remember(auth?.user?.id) { mutableStateListOf<AuthorityDestination>() }
+    val navigateAuthority: (AuthorityDestination) -> Unit = { target ->
+        pushAuthorityHistory(activeAuthorityDestination, target, authorityHistory)
+        activeAuthorityDestination = target
+    }
+    val exitAuthorityConsole: () -> Unit = {
+        authorityHistory.clear()
+        activeAuthorityDestination = null
+    }
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     var isExpandedDrawerVisible by remember { mutableStateOf(true) }
@@ -187,6 +197,19 @@ fun NoteKoiAppShell(
                         }
                 }
             }
+    }
+
+    LaunchedEffect(auth?.user?.id) {
+        // Clear transient authenticated overlays and nested routes whenever the active account changes or signs out.
+        openResourceId = null
+        autoPreviewResource = false
+        showUploadDialog = false
+        showResubmitDialog = false
+        showInboxOverlay = false
+        showSignOutConfirm = false
+        isLibraryCourseDetailOpen = false
+        activeAuthorityDestination = null
+        authorityHistory.clear()
     }
 
     LaunchedEffect(auth?.user?.id, auth?.user?.roles, isOffline) {
@@ -237,13 +260,13 @@ fun NoteKoiAppShell(
         }
     }
 
-    var selectedTab by remember(tabs) { mutableStateOf(tabs.first()) }
-    val tabHistory = remember(tabs) { mutableStateListOf<RootTab>() }
+    var selectedTab by remember(tabs, auth?.user?.id) { mutableStateOf(tabs.first()) }
+    val tabHistory = remember(tabs, auth?.user?.id) { mutableStateListOf<RootTab>() }
     val selectRootTab: (RootTab) -> Unit = { target ->
         pushTabHistory(selectedTab, target, tabHistory)
         selectedTab = target
     }
-    var mySpaceInitialTab by remember { mutableIntStateOf(0) }
+    var mySpaceInitialTab by remember(auth?.user?.id) { mutableIntStateOf(0) }
     val isGuest = auth == null
     val isActiveUser = auth != null &&
         (auth.user.type == UserType.PLATFORM_ADMIN ||
@@ -283,7 +306,7 @@ fun NoteKoiAppShell(
                         showInboxOverlay = false
                     },
                     onOpenReview = {
-                        activeAuthorityDestination = defaultAuthorityDestinationFor(auth?.user)
+                        defaultAuthorityDestinationFor(auth?.user)?.let(navigateAuthority)
                         showInboxOverlay = false
                     },
                     onBrowseLibrary = {
@@ -299,7 +322,7 @@ fun NoteKoiAppShell(
 
     if (activeAuthorityDestination != null) {
         BackHandler {
-            activeAuthorityDestination = null
+            activeAuthorityDestination = popAuthorityHistory(authorityHistory)
         }
     }
 
@@ -391,39 +414,45 @@ fun NoteKoiAppShell(
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
-                NoteKoiTopAppBar(
-                    title = activeAuthorityDestination?.label ?: selectedTab.label,
-                    subtitle = activeAuthoritySection?.scopeSubtitle ?: topAppBarSubtitle,
-                    isOffline = isOffline,
-                    isGuest = isGuest,
-                    userInitials = userInitials,
-                    unreadNotificationCount = unreadCount,
-                    showAuthorityMenu = hasAuthorityAccess,
-                    authorityPendingCount = authorityTotalPending,
-                    onAuthorityMenuClick = {
-                        if (useRail) {
-                            isExpandedDrawerVisible = !isExpandedDrawerVisible
-                        } else {
-                            scope.launch {
-                                authorityBadgeViewModel.refresh(auth?.user, isOffline)
-                                drawerState.open()
+                val hideOuterBarForCourseDetail =
+                    activeAuthorityDestination == null &&
+                        selectedTab == RootTab.LIBRARY &&
+                        isLibraryCourseDetailOpen
+                if (!hideOuterBarForCourseDetail) {
+                    NoteKoiTopAppBar(
+                        title = activeAuthorityDestination?.label ?: selectedTab.label,
+                        subtitle = activeAuthoritySection?.scopeSubtitle ?: topAppBarSubtitle,
+                        isOffline = isOffline,
+                        isGuest = isGuest,
+                        userInitials = userInitials,
+                        unreadNotificationCount = unreadCount,
+                        showAuthorityMenu = hasAuthorityAccess,
+                        authorityPendingCount = authorityTotalPending,
+                        onAuthorityMenuClick = {
+                            if (useRail) {
+                                isExpandedDrawerVisible = !isExpandedDrawerVisible
+                            } else {
+                                scope.launch {
+                                    authorityBadgeViewModel.refresh(auth?.user, isOffline)
+                                    drawerState.open()
+                                }
                             }
-                        }
-                    },
-                    onExitAuthorityClick = if (activeAuthorityDestination != null) {
-                        { activeAuthorityDestination = null }
-                    } else null,
-                    onNotificationClick = { showInboxOverlay = true },
-                    onSearchClick = null,
-                    onProfileOrSignInClick = {
-                        if (isGuest) {
-                            showAuthScreen = true
-                        } else if (RootTab.PROFILE in tabs) {
-                            activeAuthorityDestination = null
-                            selectRootTab(RootTab.PROFILE)
-                        }
-                    },
-                )
+                        },
+                        onExitAuthorityClick = if (activeAuthorityDestination != null) {
+                            exitAuthorityConsole
+                        } else null,
+                        onNotificationClick = { showInboxOverlay = true },
+                        onSearchClick = null,
+                        onProfileOrSignInClick = {
+                            if (isGuest) {
+                                showAuthScreen = true
+                            } else if (RootTab.PROFILE in tabs) {
+                                activeAuthorityDestination = null
+                                selectRootTab(RootTab.PROFILE)
+                            }
+                        },
+                    )
+                }
             },
             floatingActionButton = {
                 if (showUploadFab) {
@@ -489,7 +518,7 @@ fun NoteKoiAppShell(
                                     if (tab == RootTab.ACCOUNT) {
                                         showAuthScreen = true
                                     } else {
-                                        selectedTab = tab
+                                        selectRootTab(tab)
                                     }
                                 },
                                 icon = { Icon(tab.icon, contentDescription = tab.label) },
@@ -509,7 +538,7 @@ fun NoteKoiAppShell(
                                 onOpenResource = { openResourceId = it },
                                 onDataMutated = { authorityBadgeViewModel.refresh(auth?.user, isOffline) },
                                 onNavigate = { targetAdmin ->
-                                    activeAuthorityDestination = authorityDestinationFor(targetAdmin)
+                                    navigateAuthority(authorityDestinationFor(targetAdmin))
                                 },
                             )
                         } else if (reviewDest != null) {
@@ -531,14 +560,15 @@ fun NoteKoiAppShell(
                                 onOpenLibrary = { selectRootTab(RootTab.LIBRARY) },
                                 onOpenReview = {
                                     val userRoles = auth?.user?.roles?.map { it.role }.orEmpty()
-                                    activeAuthorityDestination = when {
+                                    val target = when {
                                         UserRoleType.SUB_ADMIN in userRoles -> AuthorityDestination.SUBADMIN_TEACHER_VERIFICATION
                                         UserRoleType.CR in userRoles || UserRoleType.CO_CR in userRoles -> AuthorityDestination.CR_UPLOAD_QUEUE
                                         else -> defaultAuthorityDestinationFor(auth?.user)
                                     }
+                                    if (target != null) navigateAuthority(target)
                                 },
                                 onOpenAdmin = {
-                                    activeAuthorityDestination = AuthorityDestination.ADMIN_HEALTH
+                                    navigateAuthority(AuthorityDestination.ADMIN_HEALTH)
                                 },
                             )
                             RootTab.LIBRARY -> LibraryScreen(
@@ -549,6 +579,9 @@ fun NoteKoiAppShell(
                                 onViewNow = {
                                     autoPreviewResource = true
                                     openResourceId = it
+                                },
+                                onCourseDetailVisibilityChanged = { isOpen ->
+                                    isLibraryCourseDetailOpen = isOpen
                                 },
                             )
                             RootTab.MY_SPACE -> MySpaceScreen(
@@ -611,8 +644,8 @@ fun NoteKoiAppShell(
                         sections = authoritySections,
                         activeDestination = activeAuthorityDestination,
                         pendingCounts = authorityPendingCounts,
-                        onSelectDestination = { dest -> activeAuthorityDestination = dest },
-                        onReturnToApp = { activeAuthorityDestination = null },
+                        onSelectDestination = { dest -> navigateAuthority(dest) },
+                        onReturnToApp = exitAuthorityConsole,
                     )
                 }
             },
@@ -634,11 +667,11 @@ fun NoteKoiAppShell(
                             activeDestination = activeAuthorityDestination,
                             pendingCounts = authorityPendingCounts,
                             onSelectDestination = { dest ->
-                                activeAuthorityDestination = dest
+                                navigateAuthority(dest)
                                 scope.launch { drawerState.close() }
                             },
                             onReturnToApp = {
-                                activeAuthorityDestination = null
+                                exitAuthorityConsole()
                                 scope.launch { drawerState.close() }
                             },
                         )
@@ -672,3 +705,17 @@ internal fun popTabHistory(
     }
     return if (currentTab != startTab) startTab else null
 }
+
+internal fun pushAuthorityHistory(
+    current: AuthorityDestination?,
+    target: AuthorityDestination,
+    history: MutableList<AuthorityDestination>,
+) {
+    if (current != null && target != current && history.lastOrNull() != current) {
+        history.add(current)
+    }
+}
+
+internal fun popAuthorityHistory(
+    history: MutableList<AuthorityDestination>,
+): AuthorityDestination? = if (history.isNotEmpty()) history.removeAt(history.lastIndex) else null

@@ -36,10 +36,14 @@ import com.notekoi.core.network.PublishResourceRequest
 import com.notekoi.core.network.ReasonRequest
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -117,8 +121,24 @@ class ResourceDetailViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(ResourceDetailUiState())
     val uiState: StateFlow<ResourceDetailUiState> = _uiState.asStateFlow()
+    private var offlineObserverJob: Job? = null
 
     fun load(resourceId: String) {
+        offlineObserverJob?.cancel()
+        offlineObserverJob = downloadedFileDao.observeById(resourceId)
+            .onEach { offline ->
+                val latestVersionNo = _uiState.value.detail?.versions?.maxOfOrNull { it.versionNo }
+                val isOutdated = offline != null && latestVersionNo != null && offline.versionNo < latestVersionNo
+                _uiState.update {
+                    it.copy(
+                        offlineFile = offline,
+                        isOfflineSaved = offline != null,
+                        isOutdatedOffline = isOutdated,
+                    )
+                }
+            }
+            .launchIn(viewModelScope)
+
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             val existingOffline = downloadedFileDao.getById(resourceId)
@@ -232,6 +252,7 @@ class ResourceDetailViewModel @Inject constructor(
     }
 
     fun saveOffline(resourceId: String, targetVersionNo: Int? = null) {
+        if (_uiState.value.isDownloading) return
         val detail = _uiState.value.detail ?: return
         val activeVersion = if (targetVersionNo != null) {
             detail.versions.find { it.versionNo == targetVersionNo }
@@ -315,8 +336,10 @@ class ResourceDetailViewModel @Inject constructor(
                             statusMessage = if (detail.isProtected) "Saved encrypted to Protected Vault" else "Saved to Downloads/NoteKoi",
                         )
                     }
+                    refreshStatsIfAuthorized(resourceId)
                 }
                 .onFailure { err ->
+                    if (err is CancellationException) throw err
                     val mapped = ApiErrorMapper.fromThrowable(err)
                     _uiState.update { it.copy(isDownloading = false, errorMessage = mapped.message) }
                 }
@@ -455,19 +478,23 @@ class ResourceDetailViewModel @Inject constructor(
                             }
                         }.getOrDefault(1)
                     } else 1
-                    viewModelScope.launch {
-                        readingProgressDao.upsert(
-                            ReadingProgressEntity(
-                                resourceId = resourceId,
-                                title = viewer.title,
-                                courseName = viewer.courseCode,
-                                mimeType = viewer.mimeType,
-                                isProtected = viewer.isProtected,
-                                lastPage = 0,
-                                totalPages = pageCount.coerceAtLeast(1),
-                                lastOpenedEpochMs = System.currentTimeMillis(),
-                            ),
-                        )
+                    val activeUserId = (sessionManager.state.value as? SessionState.Authenticated)?.user?.id
+                    if (activeUserId != null) {
+                        viewModelScope.launch {
+                            readingProgressDao.upsert(
+                                ReadingProgressEntity(
+                                    userId = activeUserId,
+                                    resourceId = resourceId,
+                                    title = viewer.title,
+                                    courseName = viewer.courseCode,
+                                    mimeType = viewer.mimeType,
+                                    isProtected = viewer.isProtected,
+                                    lastPage = 0,
+                                    totalPages = pageCount.coerceAtLeast(1),
+                                    lastOpenedEpochMs = System.currentTimeMillis(),
+                                ),
+                            )
+                        }
                     }
                     _uiState.update {
                         it.copy(
@@ -477,8 +504,10 @@ class ResourceDetailViewModel @Inject constructor(
                             viewerState = viewer,
                         )
                     }
+                    refreshStatsIfAuthorized(resourceId)
                 }
                 .onFailure { err ->
+                    if (err is CancellationException) throw err
                     val mapped = ApiErrorMapper.fromThrowable(err)
                     _uiState.update {
                         it.copy(
@@ -876,4 +905,27 @@ class ResourceDetailViewModel @Inject constructor(
     fun openExternalOffice(uri: Uri, mimeType: String) {
         _uiState.update { it.copy(externalOpenRequest = ExternalFileOpen(uri, mimeType)) }
     }
+
+    private suspend fun refreshStatsIfAuthorized(resourceId: String) {
+        val snapshot = _uiState.value
+        val updated = fetchAuthorizedResourceStats(
+            api = api,
+            resourceId = resourceId,
+            canSeeStats = snapshot.isOwner || snapshot.isAdmin,
+        )
+        if (updated != null) {
+            _uiState.update { it.copy(stats = updated) }
+        }
+    }
+}
+
+internal suspend fun fetchAuthorizedResourceStats(
+    api: NoteKoiApi,
+    resourceId: String,
+    canSeeStats: Boolean,
+): ResourceStatsResponse? {
+    if (!canSeeStats) return null
+    return runCatching { api.getResourceStats(resourceId).data }
+        .onFailure { if (it is CancellationException) throw it }
+        .getOrNull()
 }

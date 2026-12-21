@@ -195,8 +195,10 @@ fun ReviewDestinationHost(
                     onRefresh = { subAdminViewModel.loadReports(reset = true, refreshing = true) },
                     onLoadMore = { subAdminViewModel.loadReports(reset = false) },
                     onOpenResource = onOpenResource,
-                    onResolve = subAdminViewModel::resolveReport,
-                    onDismissReport = subAdminViewModel::dismissReport,
+                    onRequestDecision = subAdminViewModel::openReportDecisionDialog,
+                    onDecisionNoteChange = subAdminViewModel::onReportDecisionNoteChange,
+                    onConfirmDecision = subAdminViewModel::confirmReportDecision,
+                    onDismissDecisionDialog = subAdminViewModel::dismissReportDecisionDialog,
                 )
 
                 ReviewDestination.SUBADMIN_DELETIONS -> SubAdminDeletionsScreen(

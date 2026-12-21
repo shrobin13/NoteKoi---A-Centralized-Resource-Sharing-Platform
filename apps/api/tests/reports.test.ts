@@ -32,6 +32,8 @@ interface Fixtures {
   uploader: SignedUp;
   cr: SignedUp;
   otherCr: SignedUp;
+  subAdmin: SignedUp;
+  otherSubAdmin: SignedUp;
   teacher: SignedUp;
 }
 
@@ -89,6 +91,8 @@ beforeAll(async () => {
     uploader: { userId: "", cookie: "" },
     cr: { userId: "", cookie: "" },
     otherCr: { userId: "", cookie: "" },
+    subAdmin: { userId: "", cookie: "" },
+    otherSubAdmin: { userId: "", cookie: "" },
     teacher: { userId: "", cookie: "" },
   };
 
@@ -141,6 +145,45 @@ beforeAll(async () => {
     departmentIds: [department.id],
   });
   await activateTeacher(fixtures.teacher.userId);
+
+  fixtures.subAdmin = await signUp({
+    role: "TEACHER",
+    name: "Report Sub Admin",
+    email: emailOf("subadmin"),
+    collegeId: college.id,
+    departmentIds: [department.id],
+  });
+  await activateTeacher(fixtures.subAdmin.userId);
+
+  const otherCollege = await prisma.college.create({ data: { name: `Other Report College ${runId}` } });
+  await prisma.collegeDepartment.create({ data: { collegeId: otherCollege.id, departmentId: department.id } });
+  fixtures.otherSubAdmin = await signUp({
+    role: "TEACHER",
+    name: "Other Report Sub Admin",
+    email: emailOf("other-subadmin"),
+    collegeId: otherCollege.id,
+    departmentIds: [department.id],
+  });
+  await activateTeacher(fixtures.otherSubAdmin.userId);
+
+  await prisma.userRole.createMany({
+    data: [
+      {
+        userId: fixtures.subAdmin.userId,
+        role: "SUB_ADMIN",
+        scope: "COLLEGE",
+        collegeId: college.id,
+        appointmentType: "STANDARD",
+      },
+      {
+        userId: fixtures.otherSubAdmin.userId,
+        role: "SUB_ADMIN",
+        scope: "COLLEGE",
+        collegeId: otherCollege.id,
+        appointmentType: "STANDARD",
+      },
+    ],
+  });
 });
 
 const uploadStudentResource = async (title: string): Promise<string> => {
@@ -258,5 +301,44 @@ describeWithDatabase("reports (S5-B1)", () => {
       .set("Cookie", fixtures.cr.cookie);
     expect(repeated.status).toBe(409);
     expect(repeated.body.code).toBe("REPORT_ALREADY_DECIDED");
+  });
+
+  it("routes reports on CR-uploaded student resources to the college Sub Admin while excluding self-moderation", async () => {
+    const crUpload = await api()
+      .post("/api/v1/resources")
+      .set("Cookie", fixtures.cr.cookie)
+      .field({ title: `CR Upload ${runId}`, resourceType: "NOTES", courseId: fixtures.courseId })
+      .attach("file", Buffer.from(`%PDF-1.4 cr ${runId}`, "utf8"), {
+        filename: "cr-note.pdf",
+        contentType: "application/pdf",
+      });
+    expect(crUpload.status).toBe(201);
+    const resourceId = String(crUpload.body.data.id);
+
+    const filed = await api()
+      .post("/api/v1/reports")
+      .set("Cookie", fixtures.reporter.cookie)
+      .send({ resourceId, reason: "Unreadable scan uploaded by the batch CR." });
+    expect(filed.status).toBe(201);
+    const reportId = String(filed.body.data.id);
+
+    const crQueue = await api().get("/api/v1/reports").set("Cookie", fixtures.cr.cookie);
+    expect(crQueue.status).toBe(200);
+    expect(crQueue.body.data).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: reportId })]));
+
+    const subAdminQueue = await api().get("/api/v1/reports").set("Cookie", fixtures.subAdmin.cookie);
+    expect(subAdminQueue.status).toBe(200);
+    expect(subAdminQueue.body.data).toEqual(expect.arrayContaining([expect.objectContaining({ id: reportId })]));
+
+    const otherCollegeQueue = await api().get("/api/v1/reports").set("Cookie", fixtures.otherSubAdmin.cookie);
+    expect(otherCollegeQueue.status).toBe(200);
+    expect(otherCollegeQueue.body.data).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: reportId })]));
+
+    const resolved = await api()
+      .post(`/api/v1/reports/${reportId}/resolve`)
+      .set("Cookie", fixtures.subAdmin.cookie)
+      .send({ note: "Reviewed CR-uploaded resource report." });
+    expect(resolved.status).toBe(200);
+    expect(resolved.body.data).toMatchObject({ id: reportId, status: "RESOLVED", resolvedBy: { id: fixtures.subAdmin.userId } });
   });
 });

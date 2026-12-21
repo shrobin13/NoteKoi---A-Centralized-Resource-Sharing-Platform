@@ -87,6 +87,9 @@ data class ShareResourcesRequest(
 data class ReasonRequest(val reason: String)
 
 @Serializable
+data class ReportDecisionRequest(val note: String? = null)
+
+@Serializable
 data class VerificationCandidateItem(
     val profileId: String,
     val userId: String,
@@ -1008,10 +1011,16 @@ interface NoteKoiApi {
     ): ApiEnvelope<List<ReportItem>>
 
     @POST("/api/v1/reports/{id}/resolve")
-    suspend fun resolveReport(@Path("id") id: String): ApiEnvelope<SimpleMessageResponse>
+    suspend fun resolveReport(
+        @Path("id") id: String,
+        @Body body: ReportDecisionRequest = ReportDecisionRequest(),
+    ): ApiEnvelope<SimpleMessageResponse>
 
     @POST("/api/v1/reports/{id}/dismiss")
-    suspend fun dismissReport(@Path("id") id: String): ApiEnvelope<SimpleMessageResponse>
+    suspend fun dismissReport(
+        @Path("id") id: String,
+        @Body body: ReportDecisionRequest = ReportDecisionRequest(),
+    ): ApiEnvelope<SimpleMessageResponse>
 
     @GET("/api/v1/deletions/requests")
     suspend fun listDeletionRequests(

@@ -18,9 +18,13 @@ data class DownloadedFileEntity(
     val savedAtEpochMs: Long,
 )
 
-@Entity(tableName = "reading_progress")
+@Entity(
+    tableName = "reading_progress",
+    primaryKeys = ["userId", "resourceId"],
+)
 data class ReadingProgressEntity(
-    @PrimaryKey val resourceId: String,
+    val userId: String,
+    val resourceId: String,
     val title: String,
     val courseName: String,
     val mimeType: String,

@@ -248,6 +248,7 @@ fun ResourceDetailScreen(
 // Stateless Resource Detail Content
 // ---------------------------------------------------------------------------
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ResourceDetailContent(
     state: ResourceDetailUiState,
@@ -352,13 +353,11 @@ fun ResourceDetailContent(
                     )
                 }
 
-                // Status Badges Row
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
+                // Status Badges Row (wraps cleanly when 4+ badges are shown)
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     if (detail != null) {
                         val (label, icon) = when (detail.state) {

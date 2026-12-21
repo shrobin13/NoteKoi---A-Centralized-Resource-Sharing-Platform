@@ -14,6 +14,7 @@ import com.notekoi.core.network.DeletionRequestItem
 import com.notekoi.core.network.EscalationItem
 import com.notekoi.core.network.NoteKoiApi
 import com.notekoi.core.network.ReasonRequest
+import com.notekoi.core.network.ReportDecisionRequest
 import com.notekoi.core.network.ReportItem
 import com.notekoi.core.network.RoleAssignmentItem
 import com.notekoi.core.network.StudentDirectoryItem
@@ -31,6 +32,36 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+enum class ReportDecisionAction { RESOLVE, DISMISS }
+
+data class ReportDecisionPrompt(
+    val reportId: String,
+    val resourceTitle: String,
+    val action: ReportDecisionAction,
+)
+
+internal suspend fun submitReportDecision(
+    api: NoteKoiApi,
+    prompt: ReportDecisionPrompt,
+    trimmedNote: String,
+) = runCatching {
+    val body = ReportDecisionRequest(note = trimmedNote)
+    when (prompt.action) {
+        ReportDecisionAction.RESOLVE -> api.resolveReport(prompt.reportId, body)
+        ReportDecisionAction.DISMISS -> api.dismissReport(prompt.reportId, body)
+    }
+}
+
+fun validateReportDecisionNote(raw: String): String? {
+    val trimmed = raw.trim()
+    return when {
+        trimmed.isEmpty() -> "Enter a decision note"
+        trimmed.length < 5 -> "Decision note must be at least 5 non-whitespace characters"
+        trimmed.length > 500 -> "Decision note must be 500 characters or fewer"
+        else -> null
+    }
+}
 
 data class SubAdminScopeInfo(
     val collegeId: String? = null,
@@ -122,6 +153,10 @@ data class SubAdminGovernanceUiState(
     val isReportsLoadingMore: Boolean = false,
     val reportsError: String? = null,
     val reportsPaginationError: String? = null,
+    val reportDecisionPrompt: ReportDecisionPrompt? = null,
+    val reportDecisionNote: String = "",
+    val isReportDecisionSubmitting: Boolean = false,
+    val reportDecisionError: String? = null,
 
     // 6. Deletion Requests
     val deletionStatusFilter: String = "PENDING",
@@ -147,6 +182,22 @@ data class SubAdminGovernanceUiState(
     val escalationsError: String? = null,
     val escalationsPaginationError: String? = null,
 )
+
+internal fun isBatchCrRole(role: UserRoleType): Boolean =
+    role == UserRoleType.CR || role == UserRoleType.CO_CR
+
+internal fun filterBatchCrRoles(roles: List<RoleAssignmentItem>): List<RoleAssignmentItem> =
+    roles.filter { isBatchCrRole(it.role) }
+
+internal fun roleBadgeLabel(role: UserRoleType): String = when (role) {
+    UserRoleType.CR -> "CR"
+    UserRoleType.CO_CR -> "COCR"
+    UserRoleType.SUB_ADMIN -> "SA"
+    UserRoleType.PLATFORM_ADMIN -> "PA"
+}
+
+internal fun soleDepartmentOrNull(departments: List<EntityRef>): EntityRef? =
+    departments.singleOrNull()
 
 @HiltViewModel
 class SubAdminGovernanceViewModel @Inject constructor(
@@ -208,7 +259,30 @@ class SubAdminGovernanceViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching { api.listCollegeDepartments(collegeId).data }
                 .onSuccess { depts ->
-                    _uiState.update { it.copy(collegeDepartments = depts) }
+                    val soleDept = soleDepartmentOrNull(depts)
+                    var shouldLoadRoleSessions = false
+                    var shouldLoadStudentSessions = false
+                    _uiState.update { s ->
+                        val nextRoleDept = s.roleDeptFilter ?: soleDept
+                        val nextStudentDept = s.studentDeptFilter ?: soleDept
+                        val nextTeacherDept = s.teacherDeptFilter ?: soleDept
+                        shouldLoadRoleSessions = s.roleDeptFilter == null && soleDept != null
+                        shouldLoadStudentSessions = s.studentDeptFilter == null && soleDept != null
+                        s.copy(
+                            collegeDepartments = depts,
+                            roleDeptFilter = nextRoleDept,
+                            studentDeptFilter = nextStudentDept,
+                            teacherDeptFilter = nextTeacherDept,
+                        )
+                    }
+                    if (soleDept != null) {
+                        if (shouldLoadRoleSessions) {
+                            loadRoleSessions(soleDept.id, search = "", reset = true)
+                        }
+                        if (shouldLoadStudentSessions) {
+                            loadStudentFilterSessions(soleDept.id, search = "", reset = true)
+                        }
+                    }
                 }
         }
     }
@@ -382,9 +456,10 @@ class SubAdminGovernanceViewModel @Inject constructor(
                     limit = 100,
                 )
             }.onSuccess { res ->
+                val batchRoles = filterBatchCrRoles(res.data)
                 _uiState.update {
                     it.copy(
-                        roles = res.data,
+                        roles = batchRoles,
                         isRolesLoading = false,
                         isRolesRefreshing = false,
                     )
@@ -657,11 +732,12 @@ class SubAdminGovernanceViewModel @Inject constructor(
     }
 
     fun clearStudentFilters() {
+        val soleDept = soleDepartmentOrNull(_uiState.value.collegeDepartments)
         _uiState.update {
             it.copy(
-                studentDeptFilter = null,
+                studentDeptFilter = soleDept,
                 studentSessionFilter = null,
-                studentSessionOptions = emptyList(),
+                studentSessionOptions = if (soleDept != null) it.studentSessionOptions else emptyList(),
                 studentLimit = 50,
             )
         }
@@ -894,17 +970,104 @@ class SubAdminGovernanceViewModel @Inject constructor(
         }
     }
 
-    fun resolveReport(id: String) = mutateAndRefresh(
-        action = { api.resolveReport(id) },
-        fallbackMessage = "Report resolved",
-        onDone = { loadReports(reset = true) },
-    )
+    fun openReportDecisionDialog(report: ReportItem, action: ReportDecisionAction) {
+        _uiState.update {
+            it.copy(
+                reportDecisionPrompt = ReportDecisionPrompt(
+                    reportId = report.id,
+                    resourceTitle = report.resource?.title ?: "Resource #${report.resourceId.take(8)}",
+                    action = action,
+                ),
+                reportDecisionNote = "",
+                isReportDecisionSubmitting = false,
+                reportDecisionError = null,
+            )
+        }
+    }
 
-    fun dismissReport(id: String) = mutateAndRefresh(
-        action = { api.dismissReport(id) },
-        fallbackMessage = "Report dismissed",
-        onDone = { loadReports(reset = true) },
-    )
+    fun onReportDecisionNoteChange(value: String) {
+        _uiState.update {
+            it.copy(
+                reportDecisionNote = value.take(500),
+                reportDecisionError = null,
+            )
+        }
+    }
+
+    fun dismissReportDecisionDialog() {
+        if (_uiState.value.isReportDecisionSubmitting) return
+        _uiState.update {
+            it.copy(
+                reportDecisionPrompt = null,
+                reportDecisionNote = "",
+                reportDecisionError = null,
+            )
+        }
+    }
+
+    fun confirmReportDecision() {
+        val current = _uiState.value
+        if (current.isReportDecisionSubmitting) return
+        val prompt = current.reportDecisionPrompt ?: return
+        val validationError = validateReportDecisionNote(current.reportDecisionNote)
+        if (validationError != null) {
+            _uiState.update { it.copy(reportDecisionError = validationError) }
+            return
+        }
+
+        val trimmedNote = current.reportDecisionNote.trim()
+        viewModelScope.launch {
+            _uiState.update { it.copy(isReportDecisionSubmitting = true, reportDecisionError = null) }
+            val result = submitReportDecision(api, prompt, trimmedNote)
+            result
+                .onSuccess { res ->
+                    val fallback = if (prompt.action == ReportDecisionAction.RESOLVE) {
+                        "Report resolved"
+                    } else {
+                        "Report dismissed"
+                    }
+                    _uiState.update {
+                        it.copy(
+                            isReportDecisionSubmitting = false,
+                            reportDecisionPrompt = null,
+                            reportDecisionNote = "",
+                            reportDecisionError = null,
+                            snackbarMessage = res.message.ifBlank { fallback },
+                        )
+                    }
+                    _mutationEvents.tryEmit(Unit)
+                    loadReports(reset = true)
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isReportDecisionSubmitting = false,
+                            reportDecisionError = ApiErrorMapper.fromThrowable(err).message,
+                        )
+                    }
+                }
+        }
+    }
+
+    fun resolveReport(id: String, note: String) {
+        val trimmed = note.trim()
+        if (validateReportDecisionNote(trimmed) != null) return
+        mutateAndRefresh(
+            action = { api.resolveReport(id, ReportDecisionRequest(note = trimmed)) },
+            fallbackMessage = "Report resolved",
+            onDone = { loadReports(reset = true) },
+        )
+    }
+
+    fun dismissReport(id: String, note: String) {
+        val trimmed = note.trim()
+        if (validateReportDecisionNote(trimmed) != null) return
+        mutateAndRefresh(
+            action = { api.dismissReport(id, ReportDecisionRequest(note = trimmed)) },
+            fallbackMessage = "Report dismissed",
+            onDone = { loadReports(reset = true) },
+        )
+    }
 
     // -------------------------------------------------------------------------
     // 6. Deletion Requests

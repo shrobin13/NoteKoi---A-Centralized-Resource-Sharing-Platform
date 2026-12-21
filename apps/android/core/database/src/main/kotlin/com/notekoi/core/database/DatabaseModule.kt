@@ -17,6 +17,7 @@ object DatabaseModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): NoteKoiDatabase =
         Room.databaseBuilder(context, NoteKoiDatabase::class.java, "notekoi.db")
+            .addMigrations(NoteKoiDatabase.MIGRATION_1_2)
             .fallbackToDestructiveMigration()
             .build()
 

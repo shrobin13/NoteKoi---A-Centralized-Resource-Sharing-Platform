@@ -52,11 +52,35 @@ const toReportView = (row: ReportRow): ReportView => ({
 
 const reportNotFound = (): AppError => AppError.notFound("Report not found", "REPORT_NOT_FOUND");
 
+const activeCrRoleWhere = (collegeIds: string[], now: Date): Prisma.UserRoleWhereInput => ({
+  role: { in: ["CR", "CO_CR"] },
+  collegeId: { in: collegeIds },
+  revokedAt: null,
+  OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+});
+
+const subAdminModeratableResourceWhere = (
+  collegeIds: string[],
+  now: Date,
+  includeClosed = false,
+): Prisma.ResourceWhereInput => ({
+  collegeId: { in: collegeIds },
+  ...(includeClosed ? {} : { audience: { not: "PRIVATE" as const }, deletedAt: null }),
+  OR: [
+    { uploaderType: "TEACHER" },
+    {
+      uploaderType: "STUDENT",
+      uploader: { roles: { some: activeCrRoleWhere(collegeIds, now) } },
+    },
+  ],
+});
+
 const reportQueueWhere = (auth: AuthUser, includeClosed = false): Prisma.ReportWhereInput => {
   if (isPlatformAdmin(auth.roles)) {
     return includeClosed ? {} : { resource: { audience: { not: "PRIVATE" }, deletedAt: null } };
   }
 
+  const now = new Date();
   const scopes: Prisma.ReportWhereInput[] = [];
 
   for (const role of auth.roles) {
@@ -75,11 +99,7 @@ const reportQueueWhere = (auth: AuthUser, includeClosed = false): Prisma.ReportW
 
     if (role.role === "SUB_ADMIN" && role.collegeId) {
       scopes.push({
-        resource: {
-          collegeId: role.collegeId,
-          uploaderType: "TEACHER",
-          ...(includeClosed ? {} : { audience: { not: "PRIVATE" as const }, deletedAt: null }),
-        },
+        resource: subAdminModeratableResourceWhere([role.collegeId], now, includeClosed),
       });
     }
   }
@@ -189,7 +209,12 @@ export const actOnReport = async (auth: AuthUser, id: string, input: ReportActio
   if (report.status !== "PENDING") throw AppError.conflict("This report has already been decided", "REPORT_ALREADY_DECIDED");
 
   const resource = await prisma.resource.findFirst({
-    where: { id: report.resourceId, deletedAt: null, uploaderType: "TEACHER", collegeId: { in: scopedCollegeIds } },
+    where: {
+      AND: [
+        { id: report.resourceId, deletedAt: null },
+        subAdminModeratableResourceWhere(scopedCollegeIds, new Date()),
+      ],
+    },
     select: { id: true, title: true, audience: true, state: true, currentVersion: { select: { state: true } } },
   });
   if (!resource) throw reportNotFound();

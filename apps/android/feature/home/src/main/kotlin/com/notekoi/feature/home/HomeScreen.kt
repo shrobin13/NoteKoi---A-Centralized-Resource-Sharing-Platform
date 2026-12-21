@@ -44,12 +44,16 @@ import com.notekoi.core.ui.theme.NoteKoiTheme
 import com.notekoi.feature.upload.UploadWorker
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -108,7 +112,15 @@ class HomeViewModel @Inject constructor(
     private val workManager = WorkManager.getInstance(context)
 
     val session: StateFlow<SessionState> = sessionManager.state
-    val recentReading: StateFlow<List<ReadingProgressEntity>> = readingProgressDao.observeRecent()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val recentReading: StateFlow<List<ReadingProgressEntity>> = sessionManager.state
+        .map { (it as? SessionState.Authenticated)?.user?.id }
+        .distinctUntilChanged()
+        .flatMapLatest { userId ->
+            if (userId == null) flowOf(emptyList())
+            else readingProgressDao.observeRecent(userId)
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val failedUpload: StateFlow<FailedUploadBanner?> = workManager
@@ -887,8 +899,8 @@ fun HomeStudentLightPreview() {
                 ),
             ),
             recent = listOf(
-                ReadingProgressEntity("r1", "Graph Algorithms — Sir's Slides", "CSE-3101", "application/pdf", true, 3, 18, System.currentTimeMillis()),
-                ReadingProgressEntity("r2", "Operating Systems Lab Manual", "CSE-3103", "application/pdf", false, 5, 24, System.currentTimeMillis()),
+                ReadingProgressEntity("u1", "r1", "Graph Algorithms — Sir's Slides", "CSE-3101", "application/pdf", true, 3, 18, System.currentTimeMillis()),
+                ReadingProgressEntity("u1", "r2", "Operating Systems Lab Manual", "CSE-3103", "application/pdf", false, 5, 24, System.currentTimeMillis()),
             ),
             failedUpload = null,
             onRefresh = {},
@@ -977,7 +989,7 @@ fun HomeOfflinePreview() {
             session = offlineSession,
             uiState = HomeUiState(),
             recent = listOf(
-                ReadingProgressEntity("r1", "Graph Algorithms — Sir's Slides", "CSE-3101", "application/pdf", true, 3, 18, System.currentTimeMillis()),
+                ReadingProgressEntity("u1", "r1", "Graph Algorithms — Sir's Slides", "CSE-3101", "application/pdf", true, 3, 18, System.currentTimeMillis()),
             ),
             failedUpload = null,
             onRefresh = {},

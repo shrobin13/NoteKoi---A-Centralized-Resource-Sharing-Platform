@@ -139,10 +139,14 @@ class LibraryViewModel @Inject constructor(
         const val PAGE_SIZE = 20
     }
 
+    private var lastObservedUserId: String? = null
+    private var hasObservedSession = false
+
     init {
         sessionManager.state
             .onEach { sessionState ->
                 val user = (sessionState as? SessionState.Authenticated)?.user
+                val userId = user?.id
                 val isCr = user?.roles?.any { it.role == UserRoleType.CR || it.role == UserRoleType.CO_CR } == true
                 val isSubAdmin = user?.roles?.any { it.role == UserRoleType.SUB_ADMIN } == true
                 val isPlatformAdmin = user?.type == UserType.PLATFORM_ADMIN ||
@@ -156,18 +160,36 @@ class LibraryViewModel @Inject constructor(
                 }
 
                 val previousRoleMode = _uiState.value.roleMode
-                _uiState.update {
-                    it.copy(
-                        roleMode = roleMode,
-                        isCr = isCr,
-                        isPlatformAdmin = isPlatformAdmin,
-                        userCollegeId = user?.profile?.college?.id,
-                        userSessionId = user?.profile?.session?.id,
-                    )
-                }
+                val userChanged = hasObservedSession && lastObservedUserId != userId
+                hasObservedSession = true
+                lastObservedUserId = userId
 
-                if (previousRoleMode != roleMode || (roleMode == LibraryRoleMode.GUEST && _uiState.value.items.isEmpty())) {
+                if (userChanged) {
+                    keywordQuery.value = ""
+                    _uiState.update {
+                        LibraryUiState(
+                            roleMode = roleMode,
+                            isCr = isCr,
+                            isPlatformAdmin = isPlatformAdmin,
+                            userCollegeId = user?.profile?.college?.id,
+                            userSessionId = user?.profile?.session?.id,
+                        )
+                    }
                     loadInitialData(roleMode)
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            roleMode = roleMode,
+                            isCr = isCr,
+                            isPlatformAdmin = isPlatformAdmin,
+                            userCollegeId = user?.profile?.college?.id,
+                            userSessionId = user?.profile?.session?.id,
+                        )
+                    }
+
+                    if (previousRoleMode != roleMode || (roleMode == LibraryRoleMode.GUEST && _uiState.value.items.isEmpty())) {
+                        loadInitialData(roleMode)
+                    }
                 }
             }
             .launchIn(viewModelScope)
