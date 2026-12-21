@@ -98,6 +98,7 @@ describeWithDatabase("global semester and course catalog API", () => {
   let student: { userId: string; cookie: string };
   let teacher: { userId: string; profileId: string; cookie: string };
   let teacherB: { userId: string; profileId: string; cookie: string };
+  let subAdminA: { userId: string; profileId: string; cookie: string };
 
   beforeAll(async () => {
     if (!process.env.TEST_DATABASE_URL) return;
@@ -157,6 +158,10 @@ describeWithDatabase("global semester and course catalog API", () => {
     ]);
     teacher = await signUpTeacher("A", collegeAId, cseId);
     teacherB = await signUpTeacher("B", collegeBId, cseId);
+    subAdminA = await signUpTeacher("SubAdminA", collegeAId, cseId);
+    await prisma.userRole.create({
+      data: { userId: subAdminA.userId, role: "SUB_ADMIN", scope: "COLLEGE", collegeId: collegeAId },
+    });
   });
 
   it("returns the eight fixed semesters and limits semester edits to Platform Admin", async () => {
@@ -263,6 +268,9 @@ describeWithDatabase("global semester and course catalog API", () => {
     const blocked = await api().delete(`/api/v1/catalog/${entryId}/categories/${categoryId}`).set("Cookie", crA.cookie);
     expect(blocked.status).toBe(409);
     expect(blocked.body.message).toBe("Only an empty category can be removed. Delete its files first.");
+    // Server-side enforcement: Sub-Admin and Platform Admin cannot delete a CR category with files either
+    expect((await api().delete(`/api/v1/catalog/${entryId}/categories/${categoryId}`).set("Cookie", subAdminA.cookie)).status).toBe(403);
+    expect((await api().delete(`/api/v1/catalog/${entryId}/categories/${categoryId}`).set("Cookie", admin.cookie)).status).toBe(403);
     expect((await api().patch(`/api/v1/catalog/${entryId}/categories/${categoryId}`).set("Cookie", crA.cookie).send({ name: "Class notes" })).status).toBe(200);
     await prisma.resource.update({ where: { id: file.id }, data: { state: "DELETED" } });
     expect((await api().delete(`/api/v1/catalog/${entryId}/categories/${categoryId}`).set("Cookie", crA.cookie)).status).toBe(200);
@@ -282,6 +290,9 @@ describeWithDatabase("global semester and course catalog API", () => {
     const blocked = await api().delete(`/api/v1/catalog/${entry.id}`).set("Cookie", admin.cookie);
     expect(blocked.status).toBe(409);
     expect(blocked.body.message).toBe("Empty this course first (delete its files)");
+    // Server-side enforcement: CR and Sub-Admin cannot delete a catalog entry with files either
+    expect((await api().delete(`/api/v1/catalog/${entry.id}`).set("Cookie", crA.cookie)).status).toBe(403);
+    expect((await api().delete(`/api/v1/catalog/${entry.id}`).set("Cookie", subAdminA.cookie)).status).toBe(403);
     await prisma.resource.update({ where: { id: file.id }, data: { state: "DELETED" } });
     expect((await api().delete(`/api/v1/catalog/${entry.id}`).set("Cookie", admin.cookie)).status).toBe(200);
     expect(await prisma.course.findUnique({ where: { id: cseCourseId } })).not.toBeNull();
