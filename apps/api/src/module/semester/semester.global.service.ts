@@ -1,5 +1,6 @@
-import { isPlatformAdmin, type AuthUser } from "../../lib/authz.js";
+import { collegeIdOf, isClassRepresentative, isPlatformAdmin, type AuthUser } from "../../lib/authz.js";
 import { prisma } from "../../lib/prisma.js";
+import { buildVisibilityWhere, viewerFromAuth } from "../../lib/visibility.js";
 import { AppError } from "../../utils/AppError.js";
 import type { UpdateSemesterInput } from "./semester.validation.js";
 
@@ -27,7 +28,15 @@ export const getSemester = async (auth: AuthUser, id: string) => {
     : auth.profile?.kind === "teacher"
       ? auth.profile.departmentIds
       : undefined;
-  const collegeId = auth.profile?.collegeId;
+  const viewer = viewerFromAuth(auth);
+  const collegeId = collegeIdOf(auth);
+  const visibilityWhere = buildVisibilityWhere(viewer);
+  // CRs use category.fileCount as a delete guard on semester-workspace.tsx (backend blocks non-empty category deletion).
+  const isCollegeCategoryManager = isClassRepresentative(auth.roles) && Boolean(collegeId);
+  const categoryCountWhere = isCollegeCategoryManager && collegeId
+    ? { collegeId, state: { not: "DELETED" as const } }
+    : visibilityWhere;
+
   const entries = await prisma.semesterCourse.findMany({
     where: {
       semesterId: id,
@@ -43,9 +52,9 @@ export const getSemester = async (auth: AuthUser, id: string) => {
       categories: {
         where: collegeId ? { collegeId } : { id: { in: [] } },
         orderBy: { name: "asc" },
-        include: { _count: { select: { resources: { where: { state: { not: "DELETED" } } } } } },
+        include: { _count: { select: { resources: { where: categoryCountWhere } } } },
       },
-      _count: { select: { resources: { where: { state: { not: "DELETED" } } } } },
+      _count: { select: { resources: { where: visibilityWhere } } },
     },
   });
 
