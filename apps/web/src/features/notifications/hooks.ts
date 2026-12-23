@@ -11,10 +11,11 @@ export const notificationKeys = {
   unreadCount: ["notifications", "unread-count"] as const,
 };
 
-export const useNotifications = (page: number, unreadOnly: boolean) =>
+export const useNotifications = (page: number, unreadOnly: boolean, enabled = true) =>
   useQuery<NotificationPage>({
     queryKey: notificationKeys.list(page, unreadOnly),
     queryFn: ({ signal }) => fetchNotifications({ page, pageSize: 20, unreadOnly }, signal),
+    enabled,
   });
 
 export const useUnreadNotificationCount = (enabled: boolean) =>

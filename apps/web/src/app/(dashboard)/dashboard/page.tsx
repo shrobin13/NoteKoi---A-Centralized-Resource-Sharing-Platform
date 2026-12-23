@@ -25,7 +25,7 @@ function DashboardContent() {
       { href: "/admin/courses", title: "Courses", description: "Maintain the semester course catalog.", icon: BookOpen },
       { href: "/admin/sub-admins", title: "Sub Admins", description: "Appoint administrators for each college.", icon: UserRound },
       { href: "/admin/audit-log", title: "Audit log", description: "Review privileged changes.", icon: ClipboardCheck },
-      { href: "/dashboard#profile", title: "Profile and settings", description: "Manage your profile and preferences.", icon: UserRound },
+      { href: "/profile", title: "Profile and settings", description: "View your profile and display preferences.", icon: UserRound },
     ] as const;
     return <div className="dashboard-page">
       <section className="welcome-card">
@@ -48,7 +48,7 @@ function DashboardContent() {
     { href: "/my-uploads", title: "My uploads", description: "See what is approved, in review or rejected.", icon: Upload },
     { href: "/upload", title: "Upload a file", description: "Add notes to a semester and course.", icon: Plus },
     { href: "/notifications", title: "Notifications", description: "Review results, shares and replies in one place.", icon: Bell },
-    { href: "/dashboard#profile", title: "Profile and settings", description: "Your details, verification and preferences.", icon: UserRound },
+    { href: "/profile", title: "Profile and settings", description: "Your details, verification and display preferences.", icon: UserRound },
   ] as const;
 
   if (user.type === "TEACHER" && profile?.kind === "teacher") {
@@ -58,7 +58,7 @@ function DashboardContent() {
       { href: "/platform-files", title: "Platform files", description: "Browse teacher files shared across NoteKoi.", icon: Upload },
       { href: "/my-files", title: "Upload a file", description: "Add a resource to one of your courses.", icon: Plus },
       { href: "/notifications", title: "Notifications", description: "Review your latest updates.", icon: Bell },
-      { href: "/dashboard#profile", title: "Profile and settings", description: "Manage your profile and preferences.", icon: UserRound },
+      { href: "/profile", title: "Profile and settings", description: "View your profile and display preferences.", icon: UserRound },
     ] as const;
     return <div className="dashboard-page">
       <section className="welcome-card">
@@ -109,7 +109,7 @@ function SubAdminDashboard({ name, college }: { name: string; college: string })
     { href: "/reports", title: "Reports", description: "Review reports and escalations.", icon: FileText, count: pendingCount },
     { href: "/platform-files", title: "Platform files", description: "Browse files shared with everyone.", icon: LayoutGrid, count: undefined },
     { href: "/notifications", title: "Notifications", description: "Review your latest updates.", icon: Bell, count: undefined },
-    { href: "/dashboard#profile", title: "Profile and settings", description: "Manage your profile and preferences.", icon: UserRound, count: undefined },
+    { href: "/profile", title: "Profile and settings", description: "View your profile and display preferences.", icon: UserRound, count: undefined },
   ] as const;
 
   return <div className="dashboard-page">

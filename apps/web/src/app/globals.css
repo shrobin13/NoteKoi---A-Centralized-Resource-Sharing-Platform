@@ -57,7 +57,7 @@
   .app-main { grid-row: 2; grid-column: 2; min-width: 0; }
   .app-content { width: 100%; min-width: 0; padding: 16px 20px; }
 
-  .shell-nav-item { min-height: 36px; height: auto; display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 10px; text-decoration: none; font-size: 14px; font-weight: 500; color: hsl(var(--foreground)); }
+  .shell-nav-item { min-height: 48px; height: auto; display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 10px; text-decoration: none; font-size: 14px; font-weight: 500; color: hsl(var(--foreground)); }
   .shell-nav-item svg { width: 18px; height: 18px; flex: none; stroke-width: 2; }
   .shell-nav-item > span { min-width: 0; }
   .shell-nav-item.active { background: hsl(var(--primary-soft)); color: hsl(var(--primary)); }
@@ -67,9 +67,9 @@
   .profile-row { width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; }
   .profile-avatar { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 999px; background: #EEF0FF; color: #3B4CCA; font-size: 13px; font-weight: 600; }
   .profile-popup { position: absolute; z-index: 50; bottom: 64px; left: 0; width: 208px; padding: 6px; border: 1px solid hsl(var(--border)); border-radius: 12px; background: hsl(var(--popover)); box-shadow: 0 8px 24px rgba(0,0,0,.12); }
-  .profile-popup a, .profile-popup button { width: 100%; height: 38px; display: flex; align-items: center; padding: 9px 12px; border-radius: 8px; font-size: 14px; text-align: left; }
-  .global-search { width: 520px; height: 38px; padding: 9px 14px 9px 38px; border: 1px solid hsl(var(--input)); border-radius: 10px; background: hsl(var(--background)); font-size: 14px; }
-  .global-search-icon { position: absolute; z-index: 1; left: 13px; top: 10px; width: 18px; height: 18px; color: hsl(var(--muted-foreground)); }
+  .profile-popup a, .profile-popup button { width: 100%; min-height: 48px; display: flex; align-items: center; padding: 9px 12px; border-radius: 8px; font-size: 14px; text-align: left; }
+  .global-search { width: 520px; height: 48px; padding: 9px 14px 9px 38px; border: 1px solid hsl(var(--input)); border-radius: 10px; background: hsl(var(--background)); font-size: 14px; }
+  .global-search-icon { position: absolute; z-index: 1; left: 13px; top: 15px; width: 18px; height: 18px; color: hsl(var(--muted-foreground)); }
   .topbar-spacer { flex: 1; }
   .topbar-icon-button { position: relative; width: 38px; height: 38px; flex: none; display: grid; place-items: center; border: 1px solid hsl(var(--input)); border-radius: 10px; background: hsl(var(--card)); }
   .topbar-icon-button svg { width: 18px; height: 18px; stroke-width: 2; }

@@ -44,7 +44,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const me = useMe();
   const semesters = useFixedSemesters(Boolean(me.data));
   const unread = useUnreadNotificationCount(Boolean(me.data));
-  const notifications = useNotifications(1, false);
+  const notifications = useNotifications(1, false, Boolean(me.data));
   const markAll = useMarkAllNotificationsRead();
   const logout = useLogout();
   const { resolvedTheme, setTheme } = useTheme();
@@ -52,6 +52,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [themeReady, setThemeReady] = useState(false);
+  const [search, setSearch] = useState("");
 
   useEffect(() => setThemeReady(true), []);
 
@@ -71,8 +72,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       : session;
   const isCr = user?.roles.some((role) => role.role === "CR" || role.role === "CO_CR") ?? false;
   const profileCaption = isPlatformAdmin ? "Platform Admin" : [department, sessionLabel].filter(Boolean).join(", ");
-  const mobileTitle = isPlatformAdmin
-    ? pathname === "/dashboard" ? "Dashboard" : pathname.startsWith("/admin/colleges") ? "Colleges" : pathname.startsWith("/admin/departments") || pathname.startsWith("/admin/sessions") ? "Departments" : pathname.startsWith("/admin/courses") ? "Courses" : pathname.startsWith("/admin/sub-admins") ? "Sub Admins" : pathname.startsWith("/admin/audit-log") ? "Audit log" : "Dashboard"
+  const mobileTitle = pathname === "/profile" ? "Profile" : pathname === "/help" ? "Help" : pathname === "/search" ? "Search" : isPlatformAdmin
+    ? pathname === "/dashboard" ? "Dashboard" : pathname.startsWith("/admin/colleges") ? "Colleges" : pathname.startsWith("/admin/sessions") ? "Sessions" : pathname.startsWith("/admin/departments") ? "Departments" : pathname.startsWith("/admin/courses") ? "Courses" : pathname.startsWith("/admin/sub-admins") ? "Sub Admins" : pathname.startsWith("/admin/audit-log") ? "Audit log" : pathname.startsWith("/admin/governance") ? "Governance" : "Dashboard"
     : isSubAdmin ? pathname === "/dashboard" ? "Dashboard" : pathname === "/teachers" ? "Teachers" : pathname === "/cr-co-cr" ? "CR and Co-CR" : pathname === "/reports" ? "Reports" : pathname === "/platform-files" ? "Platform files" : pathname === "/my-files" ? "My files" : pathname === "/published" ? "Published" : "NoteKoi"
     : pathname === "/dashboard" ? "Dashboard" : pathname === "/my-files" ? "My files" : pathname === "/published" ? "Published" : pathname === "/platform-files" ? "Platform files" : pathname === "/students" ? "Students" : pathname === "/review-queue" ? "Review queue" : pathname.startsWith("/courses") || pathname.startsWith("/semesters") ? "Semesters" : "NoteKoi";
   const onLogout = async () => {
@@ -88,24 +89,34 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const sidebar = (
     <div className="flex h-full flex-col px-3 py-4">
-      <Link href="/dashboard" className="flex h-[44px] items-center gap-2 px-3 pb-4" aria-label="NoteKoi dashboard">
+      <Link href={user ? "/dashboard" : "/"} className="flex h-[44px] items-center gap-2 px-3 pb-4" aria-label="NoteKoi home">
         <span className="grid size-7 place-items-center rounded-lg bg-primary text-[14px] font-bold text-primary-foreground">N</span>
         <span className="text-[18px] font-bold leading-none">NoteKoi</span>
       </Link>
 
-      <nav className="flex flex-1 flex-col gap-1" aria-label="Main navigation">
-        {isPlatformAdmin ? <>
+      <nav className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto" aria-label="Main navigation" onClick={() => setDrawerOpen(false)}>
+        {!user ? <>
+          <Link href="/" className={cn("shell-nav-item", pathname === "/" && "active")}><Home /><span>Home</span></Link>
+          <Link href="/search" className={cn("shell-nav-item", pathname === "/search" && "active")}><Search /><span>Search resources</span></Link>
+          <Link href="/login" className="shell-nav-item"><UserRound /><span>Sign in</span></Link>
+        </> : isPlatformAdmin ? <>
           <Link href="/dashboard" className={cn("shell-nav-item", pathname === "/dashboard" && "active")}><Home /><span>Dashboard</span></Link>
           <Link href="/admin/colleges" className={cn("shell-nav-item", pathname.startsWith("/admin/colleges") && "active")}><Building2 /><span>Colleges</span></Link>
-          <Link href="/admin/departments" className={cn("shell-nav-item", (pathname.startsWith("/admin/departments") || pathname.startsWith("/admin/sessions")) && "active")}><LayoutGrid /><span>Departments</span></Link>
+          <Link href="/admin/departments" className={cn("shell-nav-item", pathname.startsWith("/admin/departments") && "active")}><LayoutGrid /><span>Departments</span></Link>
+          <Link href="/admin/sessions" className={cn("shell-nav-item", pathname === "/admin/sessions" && "active")}><LayoutGrid /><span>Sessions</span></Link>
           <Link href="/admin/courses" className={cn("shell-nav-item", pathname.startsWith("/admin/courses") && "active")}><BookOpen /><span>Courses</span></Link>
           <Link href="/admin/sub-admins" className={cn("shell-nav-item", pathname.startsWith("/admin/sub-admins") && "active")}><UserRound /><span>Sub Admins</span></Link>
           <Link href="/admin/audit-log" className={cn("shell-nav-item", pathname.startsWith("/admin/audit-log") && "active")}><ClipboardCheck /><span>Audit log</span></Link>
+          <Link href="/admin/governance" className={cn("shell-nav-item", pathname === "/admin/governance" && "active")}><ClipboardCheck /><span>Governance</span></Link>
         </> : isSubAdmin ? <>
           <Link href="/dashboard" className={cn("shell-nav-item", pathname === "/dashboard" && "active")}><Home /><span>Dashboard</span></Link>
           <Link href="/teachers" className={cn("shell-nav-item", pathname === "/teachers" && "active")}><UserRound /><span>Teachers</span></Link>
           <Link href="/cr-co-cr" className={cn("shell-nav-item", pathname === "/cr-co-cr" && "active")}><ClipboardCheck /><span>CR and Co-CR</span></Link>
           <Link href="/reports" className={cn("shell-nav-item", pathname === "/reports" && "active")}><ClipboardCheck /><span>Reports</span></Link>
+          <Link href="/admin/verifications" className={cn("shell-nav-item", pathname === "/admin/verifications" && "active")}><ClipboardCheck /><span>Verifications</span></Link>
+          <Link href="/admin/roles" className={cn("shell-nav-item", pathname === "/admin/roles" && "active")}><UserRound /><span>Roles</span></Link>
+          <Link href="/admin/moderation" className={cn("shell-nav-item", pathname === "/admin/moderation" && "active")}><ClipboardCheck /><span>Moderation</span></Link>
+          <Link href="/admin/governance" className={cn("shell-nav-item", pathname === "/admin/governance" && "active")}><ClipboardCheck /><span>Governance</span></Link>
           <Link href="/platform-files" className={cn("shell-nav-item", pathname === "/platform-files" && "active")}><Globe2 /><span>Platform files</span></Link>
           <div className="shell-nav-group">Teaching</div>
           <Link href="/my-files" className={cn("shell-nav-item", pathname === "/my-files" && "active")}><Upload /> <span>My files</span></Link>
@@ -137,6 +148,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {isCr ? <Link href="/review-queue" className={cn("shell-nav-item", pathname === "/review-queue" && "active")}>
           <ClipboardCheck /> <span>Review queue</span>
         </Link> : null}
+        {isCr ? <>
+          <Link href="/admin/verifications" className={cn("shell-nav-item", pathname === "/admin/verifications" && "active")}><ClipboardCheck /><span>Verifications</span></Link>
+          <Link href="/admin/moderation" className={cn("shell-nav-item", pathname === "/admin/moderation" && "active")}><ClipboardCheck /><span>Moderation</span></Link>
+          <Link href="/admin/governance" className={cn("shell-nav-item", pathname === "/admin/governance" && "active")}><ClipboardCheck /><span>Governance</span></Link>
+        </> : null}
         </>}
       </nav>
 
@@ -144,9 +160,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="relative border-t border-border pt-3">
           {profileOpen ? (
             <div className="profile-popup">
-              <Link href="/dashboard" onClick={() => setProfileOpen(false)}>Profile</Link>
-              <Link href="/dashboard#account" onClick={() => setProfileOpen(false)}>Account settings</Link>
-              <Link href="/dashboard#help" onClick={() => setProfileOpen(false)}>Help</Link>
+              <Link href="/profile" onClick={() => { setProfileOpen(false); setDrawerOpen(false); }}>Profile and settings</Link>
+              <Link href="/help" onClick={() => { setProfileOpen(false); setDrawerOpen(false); }}>Help</Link>
               <div className="my-1 border-t border-border" />
               <button type="button" className="text-destructive" onClick={() => void onLogout()}>Log out</button>
             </div>
@@ -180,9 +195,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <header className="app-topbar">
         <button type="button" className="mobile-menu-button" aria-label="Open menu" onClick={() => setDrawerOpen(true)}><Menu /></button>
-        <form className="relative min-w-0 flex-1" onSubmit={(event) => event.preventDefault()}>
+        <form className="relative min-w-0 flex-1" role="search" onSubmit={(event) => {
+          event.preventDefault();
+          const query = search.trim();
+          if (query) router.push(`/search?q=${encodeURIComponent(query)}`);
+        }}>
           <Search className="global-search-icon" />
-          <input className="global-search" aria-label="Search" placeholder={isPlatformAdmin && pathname.startsWith("/admin/colleges") ? "Search colleges" : isPlatformAdmin && pathname.startsWith("/admin/departments") ? "Search departments" : isPlatformAdmin && pathname.startsWith("/admin/courses") ? "Search courses" : pathname.startsWith("/colleges") ? "Search all colleges and departments" : "Search notes, courses, teachers"} />
+          <input className="global-search" aria-label="Search resources" placeholder="Search resources" value={search} onChange={(event) => setSearch(event.target.value)} />
         </form>
         <span className="topbar-spacer" />
         <button type="button" className="topbar-icon-button" aria-label="Toggle dark mode" onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>
@@ -198,20 +217,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <div className="bell-header"><strong>Notifications</strong><button type="button" onClick={() => markAll.mutate()} disabled={!unread.data}>Mark all as read</button></div>
               <div className="notification-strip">UNREAD</div>
               {(notifications.data?.items.filter((item) => !item.readAt) ?? []).map((item) => (
-                <Link href="/my-uploads" key={item.id} className="notification-item unread">
+                <Link href={item.payload.resourceId ? `/resources/${item.payload.resourceId}` : "/notifications"} key={item.id} className="notification-item unread" onClick={() => setNotificationsOpen(false)}>
                   <strong>{item.type.includes("APPROVED") ? "Approved" : item.type.includes("REJECTED") ? "Rejected" : "Shared"}</strong>
                   <span>{item.payload.resourceTitle ?? item.payload.reason ?? "Resource update"}</span>
-                  <small>{item.payload.resourceId ? "Opens My uploads" : "Opens semester"}, {new Date(item.createdAt).toLocaleString()}</small>
+                  <small>{new Date(item.createdAt).toLocaleString()}</small>
                 </Link>
               ))}
               <div className="notification-strip">READ</div>
               {(notifications.data?.items.filter((item) => item.readAt) ?? []).map((item) => (
-                <Link href="/my-uploads" key={item.id} className="notification-item">
+                <Link href={item.payload.resourceId ? `/resources/${item.payload.resourceId}` : "/notifications"} key={item.id} className="notification-item" onClick={() => setNotificationsOpen(false)}>
                   <strong>{item.type.includes("APPROVED") ? "Approved" : item.type.includes("REJECTED") ? "Rejected" : "Shared"}</strong>
                   <span>{item.payload.resourceTitle ?? item.payload.reason ?? "Resource update"}</span>
-                  <small>{item.payload.resourceId ? "Opens My uploads" : "Opens semester"}, {new Date(item.createdAt).toLocaleString()}</small>
+                  <small>{new Date(item.createdAt).toLocaleString()}</small>
                 </Link>
               ))}
+              <Link href="/notifications" className="notification-item" onClick={() => setNotificationsOpen(false)}>View all notifications</Link>
             </div>
           ) : null}
         </div>
@@ -221,7 +241,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <main className="app-main"><div className="app-content">{children}</div></main>
 
       <nav className="mobile-tabs" aria-label="Mobile navigation">
-        {isPlatformAdmin ? <>
+        {!user ? <>
+          <Link href="/" className={pathname === "/" ? "active" : ""}><Home />Home</Link>
+          <Link href="/search" className={pathname === "/search" ? "active" : ""}><Search />Search</Link>
+          <Link href="/login"><UserRound />Sign in</Link>
+        </> : isPlatformAdmin ? <>
           <Link href="/dashboard" className={pathname === "/dashboard" ? "active" : ""}><Home />Home</Link>
           <Link href="/admin/colleges" className={pathname.startsWith("/admin/colleges") || pathname.startsWith("/admin/departments") || pathname.startsWith("/admin/sessions") ? "active" : ""}><Building2 />Colleges</Link>
           <Link href="/admin/courses" className={pathname.startsWith("/admin/courses") ? "active" : ""}><BookOpen />Courses</Link>
