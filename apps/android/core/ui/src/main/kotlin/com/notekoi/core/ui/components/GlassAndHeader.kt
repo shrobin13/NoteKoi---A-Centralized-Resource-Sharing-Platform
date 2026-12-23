@@ -156,7 +156,7 @@ fun GlassSurface(
                 width = NoteKoiTokens.sizes.hairline,
                 brush = Brush.verticalGradient(
                     colors = listOf(
-                        if (ext.isDark) ext.gold.copy(alpha = 0.26f) else colors.surfaceContainerLowest.copy(alpha = 0.90f),
+                        if (ext.isDark) colors.onSurface.copy(alpha = 0.16f) else colors.surfaceContainerLowest.copy(alpha = 0.90f),
                         borderColor,
                     ),
                 ),
@@ -293,8 +293,8 @@ fun NoteKoiSearchBar(
 }
 
 /**
- * Curved Royal Plum / Admin header with search bar, circular notification bell,
- * greeting/subtitle, and vector-drawn floating open book matching the PNG artwork.
+ * Curved monochrome black header with a 1px border below, search bar, circular
+ * notification bell, greeting/subtitle, and vector-drawn three-layer stack mark.
  */
 @Composable
 fun BookHeader(
@@ -318,22 +318,14 @@ fun BookHeader(
     val spacing = NoteKoiTokens.spacing
     val sizes = NoteKoiTokens.sizes
 
-    val headerBrush = if (isAdminTone) {
-        Brush.verticalGradient(
-            colors = listOf(ext.adminHeader, ext.adminHeader),
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(ext.headerGradientStart, ext.headerGradientEnd),
-        )
-    }
+    val headerBrush = Brush.verticalGradient(
+        colors = listOf(ext.headerGradientStart, ext.headerGradientEnd),
+    )
 
     val reducedMotion = rememberIsReducedMotionEnabled()
     val floatOffsetDp: Float
-    val leftPageAngle: Float
-    val rightPageAngle: Float
     if (animateBook && !reducedMotion) {
-        val transition = rememberInfiniteTransition(label = "book_motion")
+        val transition = rememberInfiniteTransition(label = "stack_mark_motion")
         val floatAnim by transition.animateFloat(
             initialValue = 3f,
             targetValue = -6f,
@@ -341,33 +333,11 @@ fun BookHeader(
                 animation = tween(durationMillis = 6000, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse,
             ),
-            label = "book_float_y",
-        )
-        val leftAnim by transition.animateFloat(
-            initialValue = -5f,
-            targetValue = 8f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 3500, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse,
-            ),
-            label = "book_left_page_deg",
-        )
-        val rightAnim by transition.animateFloat(
-            initialValue = 8f,
-            targetValue = -5f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 4500, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse,
-            ),
-            label = "book_right_page_deg",
+            label = "stack_mark_float_y",
         )
         floatOffsetDp = floatAnim
-        leftPageAngle = leftAnim
-        rightPageAngle = rightAnim
     } else {
         floatOffsetDp = 0f
-        leftPageAngle = 0f
-        rightPageAngle = 0f
     }
 
     val shape = RoundedCornerShape(
@@ -380,6 +350,11 @@ fun BookHeader(
             .fillMaxWidth()
             .clip(shape)
             .background(headerBrush)
+            .border(
+                width = Dp.Hairline,
+                color = ext.headerBorder,
+                shape = shape,
+            )
             .then(if (applyStatusBarPadding) Modifier.statusBarsPadding() else Modifier)
             .padding(
                 start = spacing.lg,
@@ -518,10 +493,8 @@ fun BookHeader(
             }
 
             FloatingBookIllustration(
-                leftPageRotationDeg = leftPageAngle,
-                rightPageRotationDeg = rightPageAngle,
                 modifier = Modifier
-                    .size(width = 148.dp, height = 108.dp)
+                    .size(72.dp)
                     .graphicsLayer { translationY = floatOffsetDp * density },
             )
         }
@@ -529,134 +502,75 @@ fun BookHeader(
 }
 
 /**
- * Vector illustration of the open floating book matching Student.png and Super admin.png.
- * Built strictly from theme tokens so it adapts cleanly across Light and Dark themes.
+ * Three-layer stack vector mark on an 80x80 viewport with round caps and joins:
+ * - top: M40 10 L70 25 L40 40 L10 25 Z, fill and stroke #FFFFFF (width 4)
+ * - middle: M10 40 L40 55 L70 40, stroke #A2AAAD (width 6)
+ * - bottom: M10 54 L40 69 L70 54, stroke #5C6366 (width 6)
  */
 @Composable
 fun FloatingBookIllustration(
     modifier: Modifier = Modifier,
-    leftPageRotationDeg: Float = 0f,
-    rightPageRotationDeg: Float = 0f,
+    @Suppress("UNUSED_PARAMETER") leftPageRotationDeg: Float = 0f,
+    @Suppress("UNUSED_PARAMETER") rightPageRotationDeg: Float = 0f,
 ) {
-    val ext = NoteKoiTokens.colors
-    val colors = MaterialTheme.colorScheme
-
-    val goldCover = ext.gold
-    val pageBright = if (ext.isDark) colors.onSurface else colors.surfaceContainerLowest
-    val pageShade = if (ext.isDark) colors.onSurfaceVariant.copy(alpha = 0.65f) else colors.surfaceContainerHigh
-    val lineInk = if (ext.isDark) ext.adminHeader.copy(alpha = 0.72f) else colors.onSurfaceVariant.copy(alpha = 0.75f)
-    val shadowColor = ext.adminHeader.copy(alpha = 0.45f)
+    val topColor = Color(0xFFFFFFFF)
+    val middleColor = Color(0xFFA2AAAD)
+    val bottomColor = Color(0xFF5C6366)
 
     Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
+        val sx = size.width / 80f
+        val sy = size.height / 80f
+        val strokeScale = (sx + sy) / 2f
 
-        // Elliptical soft drop shadow beneath book
-        drawOval(
-            color = shadowColor,
-            topLeft = Offset(w * 0.14f, h * 0.87f),
-            size = Size(w * 0.72f, h * 0.11f),
+        // Bottom layer: M10 54 L40 69 L70 54, stroke #5C6366, width 6
+        val bottomPath = Path().apply {
+            moveTo(10f * sx, 54f * sy)
+            lineTo(40f * sx, 69f * sy)
+            lineTo(70f * sx, 54f * sy)
+        }
+        drawPath(
+            path = bottomPath,
+            color = bottomColor,
+            style = Stroke(
+                width = 6f * strokeScale,
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round,
+            ),
         )
 
-        // Gold curved outer cover (left + right wings meeting at center spine)
-        val coverPath = Path().apply {
-            moveTo(w * 0.04f, h * 0.56f)
-            quadraticTo(w * 0.28f, h * 0.50f, w * 0.50f, h * 0.64f)
-            quadraticTo(w * 0.72f, h * 0.50f, w * 0.96f, h * 0.56f)
-            lineTo(w * 0.96f, h * 0.79f)
-            quadraticTo(w * 0.72f, h * 0.73f, w * 0.50f, h * 0.87f)
-            quadraticTo(w * 0.28f, h * 0.73f, w * 0.04f, h * 0.79f)
-            close()
+        // Middle layer: M10 40 L40 55 L70 40, stroke #A2AAAD, width 6
+        val middlePath = Path().apply {
+            moveTo(10f * sx, 40f * sy)
+            lineTo(40f * sx, 55f * sy)
+            lineTo(70f * sx, 40f * sy)
         }
-        drawPath(path = coverPath, color = goldCover)
-
-        // Open Left Page (bright cream)
-        val leftPage = Path().apply {
-            moveTo(w * 0.08f, h * 0.53f)
-            quadraticTo(w * 0.30f, h * 0.46f, w * 0.495f, h * 0.61f)
-            lineTo(w * 0.495f, h * 0.82f)
-            quadraticTo(w * 0.29f, h * 0.68f, w * 0.08f, h * 0.75f)
-            close()
-        }
-        drawPath(path = leftPage, color = pageBright)
-
-        // Open Right Page (subtle lavender shade)
-        val rightPage = Path().apply {
-            moveTo(w * 0.505f, h * 0.61f)
-            quadraticTo(w * 0.70f, h * 0.46f, w * 0.92f, h * 0.53f)
-            lineTo(w * 0.92f, h * 0.75f)
-            quadraticTo(w * 0.71f, h * 0.68f, w * 0.505f, h * 0.82f)
-            close()
-        }
-        drawPath(path = rightPage, color = pageShade)
-
-        // Center spine crease
-        drawLine(
-            color = goldCover.copy(alpha = 0.85f),
-            start = Offset(w * 0.50f, h * 0.60f),
-            end = Offset(w * 0.50f, h * 0.84f),
-            strokeWidth = w * 0.015f,
-            cap = StrokeCap.Round,
+        drawPath(
+            path = middlePath,
+            color = middleColor,
+            style = Stroke(
+                width = 6f * strokeScale,
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round,
+            ),
         )
 
-        val spinePivot = Offset(w * 0.50f, h * 0.60f)
-
-        // Floating/Turning Left Page (arched up, rotates around spine)
-        rotate(degrees = leftPageRotationDeg, pivot = spinePivot) {
-            val turningLeft = Path().apply {
-                moveTo(w * 0.50f, h * 0.60f)
-                quadraticTo(w * 0.40f, h * 0.24f, w * 0.17f, h * 0.16f)
-                quadraticTo(w * 0.29f, h * 0.09f, w * 0.38f, h * 0.16f)
-                quadraticTo(w * 0.45f, h * 0.31f, w * 0.50f, h * 0.60f)
-                close()
-            }
-            drawPath(path = turningLeft, color = pageBright)
-        }
-
-        // Floating/Turning Right Page (arched up, slightly shaded, rotates around spine)
-        rotate(degrees = rightPageRotationDeg, pivot = spinePivot) {
-            val turningRight = Path().apply {
-                moveTo(w * 0.50f, h * 0.60f)
-                quadraticTo(w * 0.58f, h * 0.19f, w * 0.74f, h * 0.05f)
-                quadraticTo(w * 0.82f, h * 0.11f, w * 0.86f, h * 0.20f)
-                quadraticTo(w * 0.66f, h * 0.27f, w * 0.50f, h * 0.60f)
-                close()
-            }
-            drawPath(path = turningRight, color = pageShade)
-        }
-
-        // Left page geometric sketch (triangle/prism matching PNG)
-        val diagramStroke = Stroke(
-            width = w * 0.010f,
-            cap = StrokeCap.Round,
-            join = StrokeJoin.Round,
-        )
-        val diagram = Path().apply {
-            moveTo(w * 0.16f, h * 0.64f)
-            lineTo(w * 0.26f, h * 0.54f)
-            lineTo(w * 0.39f, h * 0.62f)
+        // Top layer: M40 10 L70 25 L40 40 L10 25 Z, fill and stroke #FFFFFF, width 4
+        val topPath = Path().apply {
+            moveTo(40f * sx, 10f * sy)
+            lineTo(70f * sx, 25f * sy)
+            lineTo(40f * sx, 40f * sy)
+            lineTo(10f * sx, 25f * sy)
             close()
-            moveTo(w * 0.26f, h * 0.54f)
-            lineTo(w * 0.28f, h * 0.65f)
         }
-        drawPath(path = diagram, color = lineInk, style = diagramStroke)
-
-        // Right page text lines (3 curved lines matching PNG)
-        val textStroke = Stroke(width = w * 0.010f, cap = StrokeCap.Round)
-        val line1 = Path().apply {
-            moveTo(w * 0.60f, h * 0.61f)
-            quadraticTo(w * 0.71f, h * 0.55f, w * 0.82f, h * 0.56f)
-        }
-        val line2 = Path().apply {
-            moveTo(w * 0.60f, h * 0.66f)
-            quadraticTo(w * 0.71f, h * 0.60f, w * 0.84f, h * 0.61f)
-        }
-        val line3 = Path().apply {
-            moveTo(w * 0.60f, h * 0.71f)
-            quadraticTo(w * 0.69f, h * 0.66f, w * 0.79f, h * 0.67f)
-        }
-        drawPath(path = line1, color = lineInk, style = textStroke)
-        drawPath(path = line2, color = lineInk, style = textStroke)
-        drawPath(path = line3, color = lineInk, style = textStroke)
+        drawPath(path = topPath, color = topColor)
+        drawPath(
+            path = topPath,
+            color = topColor,
+            style = Stroke(
+                width = 4f * strokeScale,
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round,
+            ),
+        )
     }
 }

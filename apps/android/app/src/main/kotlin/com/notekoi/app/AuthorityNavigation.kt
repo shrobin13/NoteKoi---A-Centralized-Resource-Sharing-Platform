@@ -2,6 +2,7 @@ package com.notekoi.app
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -433,13 +434,19 @@ fun ConsoleHubScreen(
             contentPadding = PaddingValues(bottom = bottomPadding),
             verticalArrangement = Arrangement.spacedBy(spacing.lg),
         ) {
-            // Deep plum admin header
+            // Monochrome black header with 1px bottom border
             item(key = "console_header") {
+                val headerShape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+                        .clip(headerShape)
                         .background(ext.adminHeader)
+                        .border(
+                            width = androidx.compose.ui.unit.Dp.Hairline,
+                            color = ext.headerBorder,
+                            shape = headerShape,
+                        )
                         .statusBarsPadding()
                         .padding(horizontal = spacing.lg, vertical = spacing.lg),
                     verticalArrangement = Arrangement.spacedBy(spacing.md),

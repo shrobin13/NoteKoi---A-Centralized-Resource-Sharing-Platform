@@ -3,6 +3,7 @@ package com.notekoi.core.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -23,12 +24,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.notekoi.core.model.AudienceType
 import com.notekoi.core.model.ResourceListItem
 import com.notekoi.core.ui.R
 import com.notekoi.core.ui.theme.NoteKoiMonoStyle
+import com.notekoi.core.ui.theme.NoteKoiTokens
 import com.notekoi.core.ui.theme.noteKoiCardContainerColor
 
 /**
@@ -48,15 +51,18 @@ fun NoteKoiLogoHeader(
         Box(
             modifier = Modifier
                 .size(52.dp)
-                .clip(RoundedCornerShape(14.dp)),
+                .clip(RoundedCornerShape(14.dp))
+                .border(
+                    width = Dp.Hairline,
+                    color = NoteKoiTokens.colors.headerBorder,
+                    shape = RoundedCornerShape(14.dp),
+                ),
         ) {
             Image(
                 painter = painterResource(id = R.drawable.notekoi_logo_mark),
                 contentDescription = "NoteKoi Brand Logo",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer(scaleX = 1.28f, scaleY = 1.28f),
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
             )
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -128,15 +134,18 @@ fun NoteKoiTopAppBar(
                     Box(
                         modifier = Modifier
                             .size(32.dp)
-                            .clip(RoundedCornerShape(9.dp)),
+                            .clip(RoundedCornerShape(9.dp))
+                            .border(
+                                width = Dp.Hairline,
+                                color = NoteKoiTokens.colors.headerBorder,
+                                shape = RoundedCornerShape(9.dp),
+                            ),
                     ) {
                         Image(
                             painter = painterResource(id = R.drawable.notekoi_logo_mark),
                             contentDescription = "NoteKoi Logo",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer(scaleX = 1.25f, scaleY = 1.25f),
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize(),
                         )
                     }
                 }
