@@ -12,6 +12,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -466,14 +467,18 @@ fun NoteKoiActionStatusCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val actionInteractionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                 Button(
                     onClick = onAction,
+                    interactionSource = actionInteractionSource,
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = contentColor,
                         contentColor = containerColor,
                     ),
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .pressScale(actionInteractionSource),
                 ) {
                     Text(
                         text = actionLabel,
@@ -513,14 +518,17 @@ fun NoteKoiContinueReadingCard(
     onClick: () -> Unit,
 ) {
     val meta = if (versionLabel.isNotBlank()) versionLabel else pageLabel
+    val cardInteractionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Surface(
+        onClick = onClick,
+        interactionSource = cardInteractionSource,
         color = noteKoiCardContainerColor(),
         shape = RoundedCornerShape(12.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier
             .width(238.dp)
             .defaultMinSize(minHeight = 48.dp)
-            .clickable(onClick = onClick),
+            .pressScale(cardInteractionSource),
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -580,14 +588,17 @@ fun NoteKoiCourseCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val courseInteractionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Surface(
+        onClick = onClick,
+        interactionSource = courseInteractionSource,
         color = noteKoiCardContainerColor(),
         shape = RoundedCornerShape(12.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
-            .clickable(onClick = onClick),
+            .pressScale(courseInteractionSource),
     ) {
         Row(
             modifier = Modifier.padding(16.dp),
@@ -671,14 +682,17 @@ fun NoteKoiResourceCard(
     onDetailsClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
+    val courseInteractionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Surface(
+        onClick = onClick,
+        interactionSource = courseInteractionSource,
         color = noteKoiCardContainerColor(),
         shape = RoundedCornerShape(12.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
-            .clickable(onClick = onClick),
+            .pressScale(courseInteractionSource),
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -1219,8 +1233,10 @@ fun NoteKoiUploadFab(
     modifier: Modifier = Modifier,
     label: String = "Upload",
 ) {
+    val fabInteractionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     ExtendedFloatingActionButton(
         onClick = onClick,
+        interactionSource = fabInteractionSource,
         containerColor = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         shape = RoundedCornerShape(12.dp),
@@ -1231,7 +1247,9 @@ fun NoteKoiUploadFab(
                 style = MaterialTheme.typography.labelLarge,
             )
         },
-        modifier = modifier.defaultMinSize(minHeight = 56.dp),
+        modifier = modifier
+            .defaultMinSize(minHeight = 56.dp)
+            .pressScale(fabInteractionSource),
     )
 }
 

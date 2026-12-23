@@ -1,10 +1,16 @@
 package com.notekoi.core.ui.components
 
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Lock
@@ -24,10 +31,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -38,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import com.notekoi.core.ui.theme.NoteKoiMonoStyle
 import com.notekoi.core.ui.theme.NoteKoiTokens
 import com.notekoi.core.ui.theme.noteKoiCardContainerColor
+import dev.chrisbanes.haze.HazeState
 
 // =============================================================================
 // SegmentedSummaryCard
@@ -62,6 +73,8 @@ fun SegmentedSummaryCard(
     onSelectTab: (Int) -> Unit,
     onActionClick: () -> Unit,
     modifier: Modifier = Modifier,
+    hazeState: HazeState? = null,
+    compactErrorTabs: Pair<String, String>? = null,
     onRetry: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -71,16 +84,61 @@ fun SegmentedSummaryCard(
     val sizes = NoteKoiTokens.sizes
 
     when (state) {
-        is NoteKoiSectionState.Loading -> GlassSurface(modifier = modifier.fillMaxWidth()) {
+        is NoteKoiSectionState.Loading -> GlassSurface(hazeState = hazeState, modifier = modifier.fillMaxWidth()) {
             NoteKoiLoadingCard(label = "Loading summary…", modifier = Modifier.padding(spacing.sm))
         }
-        is NoteKoiSectionState.Empty -> GlassSurface(modifier = modifier.fillMaxWidth()) {
+        is NoteKoiSectionState.Empty -> GlassSurface(hazeState = hazeState, modifier = modifier.fillMaxWidth()) {
             NoteKoiEmptyCard(state = state, onAction = onActionClick, modifier = Modifier.padding(spacing.sm))
         }
-        is NoteKoiSectionState.Error -> GlassSurface(modifier = modifier.fillMaxWidth()) {
-            NoteKoiErrorCard(state = state, onRetry = onRetry, modifier = Modifier.padding(spacing.sm))
+        is NoteKoiSectionState.Error -> GlassSurface(hazeState = hazeState, modifier = modifier.fillMaxWidth()) {
+            if (compactErrorTabs != null && onRetry != null) {
+                val trackColor = if (ext.isDark) {
+                    colors.onSurface.copy(alpha = 0.10f)
+                } else {
+                    colors.primary.copy(alpha = 0.12f)
+                }
+                val activePillColor = if (ext.isDark) ext.activeTab else colors.surfaceContainerLowest
+                val activeTextColor = if (ext.isDark) ext.onActiveTab else colors.onSurface
+                val reducedMotion = rememberIsReducedMotionEnabled()
+                val slideFraction by animateFloatAsState(
+                    targetValue = selectedIndex.coerceIn(0, 1).toFloat(),
+                    animationSpec = if (reducedMotion) {
+                        snap()
+                    } else {
+                        tween(
+                            durationMillis = 450,
+                            easing = CubicBezierEasing(0.34f, 1.35f, 0.64f, 1f),
+                        )
+                    },
+                    label = "segmented_pill_slide_err",
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(spacing.lg),
+                    verticalArrangement = Arrangement.spacedBy(spacing.md),
+                ) {
+                    SegmentedToggleTrack(
+                        leftLabel = compactErrorTabs.first,
+                        rightLabel = compactErrorTabs.second,
+                        selectedIndex = selectedIndex,
+                        slideFraction = slideFraction,
+                        trackColor = trackColor,
+                        activePillColor = activePillColor,
+                        activeTextColor = activeTextColor,
+                        onSelectTab = onSelectTab,
+                    )
+                    NoteKoiCompactRetryRow(
+                        message = "Couldn't load courses",
+                        retryLabel = state.retryLabel,
+                        onRetry = onRetry,
+                    )
+                }
+            } else {
+                NoteKoiErrorCard(state = state, onRetry = onRetry, modifier = Modifier.padding(spacing.sm))
+            }
         }
-        is NoteKoiSectionState.Offline -> GlassSurface(modifier = modifier.fillMaxWidth()) {
+        is NoteKoiSectionState.Offline -> GlassSurface(hazeState = hazeState, modifier = modifier.fillMaxWidth()) {
             NoteKoiOfflineCard(state = state, onRetry = onRetry, modifier = Modifier.padding(spacing.sm))
         }
         is NoteKoiSectionState.Ready -> {
@@ -100,56 +158,39 @@ fun SegmentedSummaryCard(
             } else {
                 colors.onSurface
             }
+            val reducedMotion = rememberIsReducedMotionEnabled()
+            val slideFraction by animateFloatAsState(
+                targetValue = selectedIndex.coerceIn(0, 1).toFloat(),
+                animationSpec = if (reducedMotion) {
+                    snap()
+                } else {
+                    tween(
+                        durationMillis = 450,
+                        easing = CubicBezierEasing(0.34f, 1.35f, 0.64f, 1f),
+                    )
+                },
+                label = "segmented_pill_slide",
+            )
+            val ctaInteractionSource = remember { MutableInteractionSource() }
 
-            GlassSurface(modifier = modifier.fillMaxWidth()) {
+            GlassSurface(hazeState = hazeState, modifier = modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(spacing.lg),
                     verticalArrangement = Arrangement.spacedBy(spacing.lg),
                 ) {
-                    // Segmented Toggle Track
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(radii.pill))
-                            .background(trackColor)
-                            .padding(spacing.xs),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        listOf(data.leftTabLabel, data.rightTabLabel).forEachIndexed { index, label ->
-                            val isSelected = selectedIndex == index
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .defaultMinSize(minHeight = sizes.minTouchTarget)
-                                    .clip(RoundedCornerShape(radii.pill))
-                                    .then(
-                                        if (isSelected) {
-                                            Modifier
-                                                .shadow(elevation = 2.dp, shape = RoundedCornerShape(radii.pill))
-                                                .background(activePillColor)
-                                        } else {
-                                            Modifier
-                                        },
-                                    )
-                                    .clickable(role = Role.Tab) { onSelectTab(index) }
-                                    .padding(horizontal = spacing.sm, vertical = spacing.xs),
-                            ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    ),
-                                    color = if (isSelected) activeTextColor else colors.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = TextAlign.Center,
-                                )
-                            }
-                        }
-                    }
+                    // Sliding Segmented Toggle Track (450ms overshoot)
+                    SegmentedToggleTrack(
+                        leftLabel = data.leftTabLabel,
+                        rightLabel = data.rightTabLabel,
+                        selectedIndex = selectedIndex,
+                        slideFraction = slideFraction,
+                        trackColor = trackColor,
+                        activePillColor = activePillColor,
+                        activeTextColor = activeTextColor,
+                        onSelectTab = onSelectTab,
+                    )
 
                     // KPI Value + Description + Pill CTA
                     Row(
@@ -173,12 +214,15 @@ fun SegmentedSummaryCard(
                         )
                         Button(
                             onClick = onActionClick,
+                            interactionSource = ctaInteractionSource,
                             shape = RoundedCornerShape(radii.pill),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = if (ext.isDark) colors.primary else ext.adminHeader,
                                 contentColor = if (ext.isDark) colors.onPrimary else ext.onAdminHeader,
                             ),
-                            modifier = Modifier.defaultMinSize(minHeight = sizes.minTouchTarget),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = sizes.minTouchTarget)
+                                .pressScale(ctaInteractionSource),
                         ) {
                             Text(
                                 text = data.actionLabel,
@@ -187,6 +231,81 @@ fun SegmentedSummaryCard(
                             )
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SegmentedToggleTrack(
+    leftLabel: String,
+    rightLabel: String,
+    selectedIndex: Int,
+    slideFraction: Float,
+    trackColor: androidx.compose.ui.graphics.Color,
+    activePillColor: androidx.compose.ui.graphics.Color,
+    activeTextColor: androidx.compose.ui.graphics.Color,
+    onSelectTab: (Int) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val spacing = NoteKoiTokens.spacing
+    val radii = NoteKoiTokens.radii
+    val sizes = NoteKoiTokens.sizes
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(radii.pill))
+            .background(trackColor)
+            .padding(spacing.xs),
+    ) {
+        val segmentWidth = maxWidth / 2
+        val segmentWidthPx = with(LocalDensity.current) { segmentWidth.toPx() }
+        val pillShape = RoundedCornerShape(radii.pill)
+
+        Box(modifier = Modifier.matchParentSize()) {
+            Box(
+                modifier = Modifier
+                    .width(segmentWidth)
+                    .matchParentSize()
+                    .graphicsLayer { translationX = slideFraction * segmentWidthPx }
+                    .shadow(elevation = 2.dp, shape = pillShape)
+                    .background(activePillColor, pillShape),
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            listOf(leftLabel, rightLabel).forEachIndexed { index, label ->
+                val isSelected = selectedIndex == index
+                val tabInteractionSource = remember { MutableInteractionSource() }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = sizes.minTouchTarget)
+                        .pressScale(tabInteractionSource)
+                        .clip(pillShape)
+                        .clickable(
+                            interactionSource = tabInteractionSource,
+                            indication = null,
+                            role = Role.Tab,
+                        ) { onSelectTab(index) }
+                        .padding(horizontal = spacing.sm, vertical = spacing.xs),
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        ),
+                        color = if (isSelected) activeTextColor else colors.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
                 }
             }
         }
@@ -378,15 +497,18 @@ fun ContinueCard(
             is NoteKoiSectionState.Offline -> NoteKoiOfflineCard(state = state, onRetry = onRetry)
             is NoteKoiSectionState.Ready -> {
                 val data = state.data
+                val cardInteractionSource = remember { MutableInteractionSource() }
                 Surface(
                     onClick = onClick,
+                    interactionSource = cardInteractionSource,
                     color = noteKoiCardContainerColor(),
                     shape = RoundedCornerShape(radii.xl),
                     shadowElevation = 3.dp,
                     border = BorderStroke(sizes.hairline, colors.outlineVariant.copy(alpha = 0.55f)),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = sizes.minTouchTarget),
+                        .defaultMinSize(minHeight = sizes.minTouchTarget)
+                        .pressScale(cardInteractionSource),
                 ) {
                     Column(
                         modifier = Modifier

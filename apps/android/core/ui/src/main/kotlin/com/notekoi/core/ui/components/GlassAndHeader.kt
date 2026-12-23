@@ -1,6 +1,5 @@
 package com.notekoi.core.ui.components
 
-import android.provider.Settings
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -12,6 +11,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -53,9 +53,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -66,42 +65,26 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.notekoi.core.ui.theme.NoteKoiMonoStyle
 import com.notekoi.core.ui.theme.NoteKoiTokens
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeChild
 
 /**
- * Reads the system animator duration scale so continuous animations pause when
- * the user enables "Remove animations" / reduced motion.
- */
-@Composable
-fun rememberIsReducedMotionEnabled(): Boolean {
-    if (LocalInspectionMode.current) return true
-    val context = LocalContext.current
-    return remember(context) {
-        val scale = runCatching {
-            Settings.Global.getFloat(
-                context.contentResolver,
-                Settings.Global.ANIMATOR_DURATION_SCALE,
-                1f,
-            )
-        }.getOrDefault(1f)
-        scale == 0f
-    }
-}
-
-/**
- * Translucent glass-inspired surface used for overlapping header cards and floating chrome.
+ * Translucent glass surface backed by Haze (`dev.chrisbanes.haze:haze:1.1.1`) when [hazeState]
+ * is provided (applied only to the summary card and floating bottom bar).
  *
- * NOTE ON BACKDROP BLUR:
- * Android's built-in RenderEffect/Modifier.blur (API 31+) blurs a composable's own pixels,
- * not the content behind it. True backdrop blur requires adding `dev.chrisbanes.haze:haze`
- * (compatible 1.x version for Kotlin 2.0.21 + Compose BOM 2024.10.01: `1.1.1`).
- * Until that dependency is approved, GlassSurface renders an API 26+ safe translucent
- * frosted vertical gradient with a crisp highlight hairline border and soft elevation.
+ * Haze 1.1.1 uses native RenderEffect blur on Android 12+ (API 31+) and falls back to the
+ * translucent [fallbackTint] scrim on Android 11 and below (API 26-30).
+ * Real blur on Android 11 and below needs a newer Haze release (RenderScript fallback) and
+ * a Kotlin/Compose upgrade, planned as a separate task (see SCALABILITY-ISSUES.md once merged).
  */
 @Composable
 fun GlassSurface(
     modifier: Modifier = Modifier,
+    hazeState: HazeState? = null,
     cornerRadius: Dp = NoteKoiTokens.radii.xl,
     elevation: Dp = 8.dp,
+    blurRadius: Dp = 20.dp,
     borderColor: Color = NoteKoiTokens.colors.glassBorder,
     content: @Composable BoxScope.() -> Unit,
 ) {
@@ -110,14 +93,37 @@ fun GlassSurface(
     val shape = RoundedCornerShape(cornerRadius)
 
     val topFill = if (ext.isDark) {
-        colors.surfaceContainer.copy(alpha = 0.90f)
+        colors.surfaceContainer.copy(alpha = if (hazeState != null) 0.72f else 0.86f)
     } else {
-        colors.surfaceContainerLowest.copy(alpha = 0.88f)
+        colors.surfaceContainerLowest.copy(alpha = if (hazeState != null) 0.68f else 0.80f)
     }
     val bottomFill = if (ext.isDark) {
-        colors.surfaceContainer.copy(alpha = 0.96f)
+        colors.surfaceContainer.copy(alpha = if (hazeState != null) 0.88f else 0.96f)
     } else {
-        colors.surfaceContainerLowest.copy(alpha = 0.97f)
+        colors.surfaceContainerLowest.copy(alpha = if (hazeState != null) 0.88f else 0.97f)
+    }
+    val fallbackColor = if (ext.isDark) {
+        colors.surfaceContainer.copy(alpha = 0.86f)
+    } else {
+        colors.surfaceContainerLowest.copy(alpha = 0.82f)
+    }
+    val tintColor = if (ext.isDark) {
+        colors.surfaceContainer.copy(alpha = 0.58f)
+    } else {
+        colors.surfaceContainerLowest.copy(alpha = 0.58f)
+    }
+
+    val blurModifier = if (hazeState != null) {
+        Modifier.hazeChild(state = hazeState) {
+            blurEnabled = true
+            this.blurRadius = blurRadius
+            tints = listOf(HazeTint(tintColor))
+            fallbackTint = HazeTint(fallbackColor)
+        }
+    } else {
+        Modifier.background(
+            Brush.verticalGradient(colors = listOf(topFill, bottomFill)),
+        )
     }
 
     Box(
@@ -129,10 +135,20 @@ fun GlassSurface(
                 spotColor = ext.adminHeader.copy(alpha = 0.24f),
             )
             .clip(shape)
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(topFill, bottomFill),
-                ),
+            .then(blurModifier)
+            .then(
+                if (hazeState != null) {
+                    Modifier.background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                colors.surfaceContainerLowest.copy(alpha = if (ext.isDark) 0.08f else 0.26f),
+                                Color.Transparent,
+                            ),
+                        ),
+                    )
+                } else {
+                    Modifier
+                },
             )
             .border(
                 width = NoteKoiTokens.sizes.hairline,
@@ -176,10 +192,17 @@ fun NoteKoiSearchBar(
         colors.surfaceContainerLowest.copy(alpha = 0.92f)
     }
 
+    val searchInteractionSource = remember { MutableInteractionSource() }
     val interactionModifier = if (readOnlyClick != null) {
         Modifier
+            .pressScale(searchInteractionSource)
             .clip(shape)
-            .clickable(role = Role.Button, onClick = readOnlyClick)
+            .clickable(
+                interactionSource = searchInteractionSource,
+                indication = androidx.compose.material3.ripple(),
+                role = Role.Button,
+                onClick = readOnlyClick,
+            )
     } else {
         Modifier
     }
@@ -284,8 +307,9 @@ fun BookHeader(
     searchQuery: String = "",
     onSearchQueryChange: ((String) -> Unit)? = null,
     onSearchSubmit: () -> Unit = onSearchClick,
-    bottomOverlapSpace: Dp = 56.dp,
+    bottomOverlapSpace: Dp = 44.dp,
     animateBook: Boolean = true,
+    applyStatusBarPadding: Boolean = true,
 ) {
     val ext = NoteKoiTokens.colors
     val colors = MaterialTheme.colorScheme
@@ -303,20 +327,45 @@ fun BookHeader(
     }
 
     val reducedMotion = rememberIsReducedMotionEnabled()
-    val floatOffsetDp = if (animateBook && !reducedMotion) {
-        val transition = rememberInfiniteTransition(label = "book_float")
-        val anim by transition.animateFloat(
-            initialValue = -4f,
-            targetValue = 4f,
+    val floatOffsetDp: Float
+    val leftPageAngle: Float
+    val rightPageAngle: Float
+    if (animateBook && !reducedMotion) {
+        val transition = rememberInfiniteTransition(label = "book_motion")
+        val floatAnim by transition.animateFloat(
+            initialValue = 3f,
+            targetValue = -6f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 2600, easing = FastOutSlowInEasing),
+                animation = tween(durationMillis = 6000, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse,
             ),
             label = "book_float_y",
         )
-        anim
+        val leftAnim by transition.animateFloat(
+            initialValue = -5f,
+            targetValue = 8f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 3500, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "book_left_page_deg",
+        )
+        val rightAnim by transition.animateFloat(
+            initialValue = 8f,
+            targetValue = -5f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 4500, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "book_right_page_deg",
+        )
+        floatOffsetDp = floatAnim
+        leftPageAngle = leftAnim
+        rightPageAngle = rightAnim
     } else {
-        0f
+        floatOffsetDp = 0f
+        leftPageAngle = 0f
+        rightPageAngle = 0f
     }
 
     val shape = RoundedCornerShape(
@@ -329,14 +378,14 @@ fun BookHeader(
             .fillMaxWidth()
             .clip(shape)
             .background(headerBrush)
-            .statusBarsPadding()
+            .then(if (applyStatusBarPadding) Modifier.statusBarsPadding() else Modifier)
             .padding(
                 start = spacing.lg,
                 end = spacing.lg,
-                top = spacing.lg,
+                top = spacing.md,
                 bottom = bottomOverlapSpace,
             ),
-        verticalArrangement = Arrangement.spacedBy(spacing.xl),
+        verticalArrangement = Arrangement.spacedBy(spacing.lg),
     ) {
         // Top Search + Notification Row
         Row(
@@ -353,14 +402,18 @@ fun BookHeader(
                 modifier = Modifier.weight(1f),
             )
 
+            val bellInteractionSource = remember { MutableInteractionSource() }
             Box(contentAlignment = Alignment.TopEnd) {
                 Surface(
                     onClick = onNotificationClick,
+                    interactionSource = bellInteractionSource,
                     shape = CircleShape,
                     color = if (ext.isDark) colors.surfaceContainerHigh else colors.surfaceContainerLowest.copy(alpha = 0.92f),
                     contentColor = colors.onSurface,
                     border = BorderStroke(sizes.hairline, ext.glassBorder),
-                    modifier = Modifier.size(sizes.searchBarHeight),
+                    modifier = Modifier
+                        .size(sizes.searchBarHeight)
+                        .pressScale(bellInteractionSource),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -422,6 +475,8 @@ fun BookHeader(
             }
 
             FloatingBookIllustration(
+                leftPageRotationDeg = leftPageAngle,
+                rightPageRotationDeg = rightPageAngle,
                 modifier = Modifier
                     .size(width = 148.dp, height = 108.dp)
                     .graphicsLayer { translationY = floatOffsetDp * density },
@@ -437,6 +492,8 @@ fun BookHeader(
 @Composable
 fun FloatingBookIllustration(
     modifier: Modifier = Modifier,
+    leftPageRotationDeg: Float = 0f,
+    rightPageRotationDeg: Float = 0f,
 ) {
     val ext = NoteKoiTokens.colors
     val colors = MaterialTheme.colorScheme
@@ -499,25 +556,31 @@ fun FloatingBookIllustration(
             cap = StrokeCap.Round,
         )
 
-        // Floating/Turning Left Page (arched up)
-        val turningLeft = Path().apply {
-            moveTo(w * 0.50f, h * 0.60f)
-            quadraticTo(w * 0.40f, h * 0.24f, w * 0.17f, h * 0.16f)
-            quadraticTo(w * 0.29f, h * 0.09f, w * 0.38f, h * 0.16f)
-            quadraticTo(w * 0.45f, h * 0.31f, w * 0.50f, h * 0.60f)
-            close()
-        }
-        drawPath(path = turningLeft, color = pageBright)
+        val spinePivot = Offset(w * 0.50f, h * 0.60f)
 
-        // Floating/Turning Right Page (arched up, slightly shaded)
-        val turningRight = Path().apply {
-            moveTo(w * 0.50f, h * 0.60f)
-            quadraticTo(w * 0.58f, h * 0.19f, w * 0.74f, h * 0.05f)
-            quadraticTo(w * 0.82f, h * 0.11f, w * 0.86f, h * 0.20f)
-            quadraticTo(w * 0.66f, h * 0.27f, w * 0.50f, h * 0.60f)
-            close()
+        // Floating/Turning Left Page (arched up, rotates around spine)
+        rotate(degrees = leftPageRotationDeg, pivot = spinePivot) {
+            val turningLeft = Path().apply {
+                moveTo(w * 0.50f, h * 0.60f)
+                quadraticTo(w * 0.40f, h * 0.24f, w * 0.17f, h * 0.16f)
+                quadraticTo(w * 0.29f, h * 0.09f, w * 0.38f, h * 0.16f)
+                quadraticTo(w * 0.45f, h * 0.31f, w * 0.50f, h * 0.60f)
+                close()
+            }
+            drawPath(path = turningLeft, color = pageBright)
         }
-        drawPath(path = turningRight, color = pageShade)
+
+        // Floating/Turning Right Page (arched up, slightly shaded, rotates around spine)
+        rotate(degrees = rightPageRotationDeg, pivot = spinePivot) {
+            val turningRight = Path().apply {
+                moveTo(w * 0.50f, h * 0.60f)
+                quadraticTo(w * 0.58f, h * 0.19f, w * 0.74f, h * 0.05f)
+                quadraticTo(w * 0.82f, h * 0.11f, w * 0.86f, h * 0.20f)
+                quadraticTo(w * 0.66f, h * 0.27f, w * 0.50f, h * 0.60f)
+                close()
+            }
+            drawPath(path = turningRight, color = pageShade)
+        }
 
         // Left page geometric sketch (triangle/prism matching PNG)
         val diagramStroke = Stroke(

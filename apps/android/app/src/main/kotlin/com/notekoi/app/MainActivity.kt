@@ -34,22 +34,28 @@ import com.notekoi.core.auth.SessionState
 import com.notekoi.core.database.DownloadedFileDao
 import com.notekoi.core.database.DownloadedFileEntity
 import com.notekoi.core.model.ProfileVerificationStatus
+import com.notekoi.core.model.SemesterCourseItem
 import com.notekoi.core.model.UserRoleType
 import com.notekoi.core.model.UserType
 import com.notekoi.core.network.LogoutRequest
 import com.notekoi.core.network.NoteKoiApi
 import com.notekoi.core.network.UpdateProfileRequest
+import com.notekoi.core.ui.components.BottomBarTabItem
+import com.notekoi.core.ui.components.NoteKoiBottomBar
 import com.notekoi.core.ui.components.NoteKoiSubScreenTopBar
 import com.notekoi.core.ui.components.NoteKoiTopAppBar
 import com.notekoi.core.ui.components.NoteKoiUploadFab
 import com.notekoi.core.ui.theme.NoteKoiMonoStyle
 import com.notekoi.core.ui.theme.NoteKoiTheme
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
 import com.notekoi.feature.admin.AdminDestinationHost
 import com.notekoi.feature.auth.AuthFlowScreen
 import com.notekoi.feature.auth.ResubmitProfileDialog
 import com.notekoi.feature.auth.SessionRevokedDialog
 import com.notekoi.feature.auth.SignOutConfirmDialog
 import com.notekoi.feature.home.HomeScreen
+import com.notekoi.feature.home.isStudentOnlyUser
 import com.notekoi.feature.inbox.InboxScreen
 import com.notekoi.feature.inbox.InboxViewModel
 import com.notekoi.feature.inbox.ProfileScreen
@@ -150,6 +156,7 @@ fun NoteKoiAppShell(
     var showSignOutConfirm by remember { mutableStateOf(false) }
     var showInboxOverlay by remember { mutableStateOf(false) }
     var isLibraryCourseDetailOpen by remember { mutableStateOf(false) }
+    var pendingLibraryCourse by remember { mutableStateOf<SemesterCourseItem?>(null) }
 
     val inboxViewModel: InboxViewModel = hiltViewModel()
     val inboxState by inboxViewModel.uiState.collectAsStateWithLifecycle()
@@ -160,6 +167,7 @@ fun NoteKoiAppShell(
     val authorityTotalPending = remember(authorityPendingCounts) { authorityPendingCounts.values.sum() }
 
     val auth = session as? SessionState.Authenticated
+    var openedCourseFromHome by remember(auth?.user?.id) { mutableStateOf(false) }
     val isOffline = auth?.isOffline == true
     val authoritySections = remember(auth?.user) { authoritySectionsFor(auth?.user) }
     val hasAuthorityAccess = authoritySections.isNotEmpty()
@@ -208,6 +216,8 @@ fun NoteKoiAppShell(
         showInboxOverlay = false
         showSignOutConfirm = false
         isLibraryCourseDetailOpen = false
+        pendingLibraryCourse = null
+        openedCourseFromHome = false
         activeAuthorityDestination = null
         authorityHistory.clear()
     }
@@ -263,11 +273,15 @@ fun NoteKoiAppShell(
     var selectedTab by remember(tabs, auth?.user?.id) { mutableStateOf(tabs.first()) }
     val tabHistory = remember(tabs, auth?.user?.id) { mutableStateListOf<RootTab>() }
     val selectRootTab: (RootTab) -> Unit = { target ->
+        if (target != RootTab.LIBRARY) {
+            openedCourseFromHome = false
+        }
         pushTabHistory(selectedTab, target, tabHistory)
         selectedTab = target
     }
     var mySpaceInitialTab by remember(auth?.user?.id) { mutableIntStateOf(0) }
     val isGuest = auth == null
+    val isStudentOnly = isStudentOnlyUser(auth?.user)
     val isActiveUser = auth != null &&
         (auth.user.type == UserType.PLATFORM_ADMIN ||
             auth.user.profile?.verificationStatus == ProfileVerificationStatus.ACTIVE)
@@ -409,16 +423,40 @@ fun NoteKoiAppShell(
         authoritySections.firstOrNull { it.tier == dest.tier }
     }
 
+    val hideOuterBarForStudentHome =
+        activeAuthorityDestination == null &&
+            selectedTab == RootTab.HOME &&
+            isStudentOnly
+    val useFloatingGlassBar =
+        !useRail &&
+            activeAuthorityDestination == null &&
+            isStudentOnly
+    val bottomBarHazeState = remember { HazeState() }
+
     val mainScaffoldContent: @Composable () -> Unit = {
         Scaffold(
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            snackbarHost = {
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = if (useFloatingGlassBar) {
+                        Modifier.navigationBarsPadding().padding(bottom = 84.dp)
+                    } else {
+                        Modifier
+                    },
+                )
+            },
             containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = when {
+                hideOuterBarForStudentHome -> WindowInsets(0, 0, 0, 0)
+                useFloatingGlassBar -> ScaffoldDefaults.contentWindowInsets.exclude(WindowInsets.navigationBars)
+                else -> ScaffoldDefaults.contentWindowInsets
+            },
             topBar = {
                 val hideOuterBarForCourseDetail =
                     activeAuthorityDestination == null &&
                         selectedTab == RootTab.LIBRARY &&
                         isLibraryCourseDetailOpen
-                if (!hideOuterBarForCourseDetail) {
+                if (!hideOuterBarForCourseDetail && !hideOuterBarForStudentHome) {
                     NoteKoiTopAppBar(
                         title = activeAuthorityDestination?.label ?: selectedTab.label,
                         subtitle = activeAuthoritySection?.scopeSubtitle ?: topAppBarSubtitle,
@@ -455,14 +493,14 @@ fun NoteKoiAppShell(
                 }
             },
             floatingActionButton = {
-                if (showUploadFab) {
+                if (showUploadFab && !useFloatingGlassBar) {
                     NoteKoiUploadFab(
                         onClick = { showUploadDialog = true },
                     )
                 }
             },
             bottomBar = {
-                if (!useRail && activeAuthorityDestination == null) {
+                if (!useRail && activeAuthorityDestination == null && !useFloatingGlassBar) {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainer,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -508,26 +546,31 @@ fun NoteKoiAppShell(
                 }
             },
         ) { innerPadding ->
-            Row(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-                if (useRail && activeAuthorityDestination == null) {
-                    NavigationRail {
-                        tabs.forEach { tab ->
-                            NavigationRailItem(
-                                selected = selectedTab == tab,
-                                onClick = {
-                                    if (tab == RootTab.ACCOUNT) {
-                                        showAuthScreen = true
-                                    } else {
-                                        selectRootTab(tab)
-                                    }
-                                },
-                                icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                label = { Text(tab.label) },
-                            )
+            Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(if (useFloatingGlassBar) Modifier.haze(state = bottomBarHazeState) else Modifier),
+                ) {
+                    if (useRail && activeAuthorityDestination == null) {
+                        NavigationRail {
+                            tabs.forEach { tab ->
+                                NavigationRailItem(
+                                    selected = selectedTab == tab,
+                                    onClick = {
+                                        if (tab == RootTab.ACCOUNT) {
+                                            showAuthScreen = true
+                                        } else {
+                                            selectRootTab(tab)
+                                        }
+                                    },
+                                    icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                    label = { Text(tab.label) },
+                                )
+                            }
                         }
                     }
-                }
-                Box(modifier = Modifier.fillMaxSize()) {
+                    Box(modifier = Modifier.fillMaxSize()) {
                     val currentAuthorityDest = activeAuthorityDestination
                     if (currentAuthorityDest != null) {
                         val adminDest = adminDestinationFor(currentAuthorityDest)
@@ -558,6 +601,13 @@ fun NoteKoiAppShell(
                                 onOpenResubmit = { showResubmitDialog = true },
                                 onOpenResource = { openResourceId = it },
                                 onOpenLibrary = { selectRootTab(RootTab.LIBRARY) },
+                                onOpenCourse = { course ->
+                                    pendingLibraryCourse = course
+                                    openedCourseFromHome = true
+                                    selectRootTab(RootTab.LIBRARY)
+                                },
+                                onOpenInbox = { showInboxOverlay = true },
+                                unreadNotificationCount = unreadCount,
                                 onOpenReview = {
                                     val userRoles = auth?.user?.roles?.map { it.role }.orEmpty()
                                     val target = when {
@@ -582,6 +632,17 @@ fun NoteKoiAppShell(
                                 },
                                 onCourseDetailVisibilityChanged = { isOpen ->
                                     isLibraryCourseDetailOpen = isOpen
+                                },
+                                pendingOpenCourse = pendingLibraryCourse,
+                                onPendingCourseConsumed = { pendingLibraryCourse = null },
+                                onBackFromCourse = if (openedCourseFromHome) {
+                                    {
+                                        openedCourseFromHome = false
+                                        tabHistory.removeAll { it == RootTab.LIBRARY }
+                                        selectedTab = RootTab.HOME
+                                    }
+                                } else {
+                                    null
                                 },
                             )
                             RootTab.MY_SPACE -> MySpaceScreen(
@@ -628,6 +689,42 @@ fun NoteKoiAppShell(
                             )
                         }
                     }
+                }
+                }
+                if (useFloatingGlassBar) {
+                    if (showUploadFab) {
+                        NoteKoiUploadFab(
+                            onClick = { showUploadDialog = true },
+                            modifier = Modifier
+                                .align(androidx.compose.ui.Alignment.BottomEnd)
+                                .navigationBarsPadding()
+                                .padding(end = 16.dp, bottom = 84.dp),
+                        )
+                    }
+                    NoteKoiBottomBar(
+                        tabs = remember(tabs) {
+                            tabs.map {
+                                BottomBarTabItem(
+                                    id = it.name,
+                                    label = it.label,
+                                    icon = it.icon,
+                                    selectedIcon = it.icon,
+                                )
+                            }
+                        },
+                        selectedTabId = selectedTab.name,
+                        onSelectTab = { id ->
+                            tabs.firstOrNull { it.name == id }?.let { tab ->
+                                if (tab == RootTab.ACCOUNT) {
+                                    showAuthScreen = true
+                                } else {
+                                    selectRootTab(tab)
+                                }
+                            }
+                        },
+                        hazeState = bottomBarHazeState,
+                        modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
+                    )
                 }
             }
         }

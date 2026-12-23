@@ -25,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +35,67 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.notekoi.core.ui.theme.NoteKoiTokens
+
+/**
+ * Compact single-line retry row used inside individual sections whose request failed
+ * (avoids stacking duplicate full offline/error banners below the main status banner).
+ */
+@Composable
+fun NoteKoiCompactRetryRow(
+    message: String,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+    retryLabel: String = "Retry",
+) {
+    val colors = MaterialTheme.colorScheme
+    val spacing = NoteKoiTokens.spacing
+    val radii = NoteKoiTokens.radii
+    val sizes = NoteKoiTokens.sizes
+
+    Surface(
+        color = colors.surfaceContainerLow,
+        contentColor = colors.onSurfaceVariant,
+        shape = RoundedCornerShape(radii.md),
+        border = BorderStroke(sizes.hairline, colors.outlineVariant.copy(alpha = 0.6f)),
+        modifier = modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = sizes.minTouchTarget),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = spacing.md, end = spacing.xs, top = spacing.xs, bottom = spacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.ErrorOutline,
+                contentDescription = null,
+                tint = colors.onSurfaceVariant,
+                modifier = Modifier.size(sizes.iconSm),
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                onClick = onRetry,
+                modifier = Modifier.defaultMinSize(minHeight = sizes.minTouchTarget),
+            ) {
+                Text(
+                    text = retryLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.primary,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
 
 /**
  * Shared UI state wrapper for independently loaded sections and redesigned components.

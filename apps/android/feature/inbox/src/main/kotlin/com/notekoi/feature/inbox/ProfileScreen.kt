@@ -491,7 +491,7 @@ fun ProfileScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 52.dp)
-                .padding(bottom = 32.dp),
+                .padding(bottom = 116.dp),
         ) {
             Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))

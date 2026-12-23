@@ -846,7 +846,7 @@ private fun UploadsTabContent(
                 else -> {
                     LazyColumn(
                         state = listState,
-                        contentPadding = PaddingValues(top = 0.dp, bottom = 96.dp),
+                        contentPadding = PaddingValues(top = 0.dp, bottom = 172.dp),
                         verticalArrangement = Arrangement.spacedBy(0.dp),
                         modifier = Modifier.fillMaxSize(),
                     ) {
@@ -1245,7 +1245,7 @@ private fun FoldersTabContent(
             } else {
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(bottom = 96.dp),
+                    contentPadding = PaddingValues(bottom = 172.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     items(folders, key = { it.id }) { folder ->
@@ -1527,7 +1527,7 @@ fun FolderDetailContent(
                     else -> {
                         LazyColumn(
                             verticalArrangement = Arrangement.spacedBy(0.dp),
-                            contentPadding = PaddingValues(bottom = 96.dp),
+                            contentPadding = PaddingValues(bottom = 172.dp),
                             modifier = Modifier.fillMaxSize(),
                         ) {
                             if (childFolders.isNotEmpty()) {
@@ -1750,7 +1750,7 @@ private fun SavedOfflineTabContent(
         } else {
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(0.dp),
-                contentPadding = PaddingValues(top = 0.dp, bottom = 96.dp),
+                contentPadding = PaddingValues(top = 0.dp, bottom = 172.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 items(files, key = { it.resourceId }) { file ->
