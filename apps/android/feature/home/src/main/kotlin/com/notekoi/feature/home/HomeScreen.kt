@@ -83,7 +83,6 @@ import com.notekoi.core.network.NoteKoiApi
 import com.notekoi.core.ui.components.BookHeader
 import com.notekoi.core.ui.components.ContinueCard
 import com.notekoi.core.ui.components.ContinueCardData
-import com.notekoi.core.ui.components.NoteKoiActionStatusCard
 import com.notekoi.core.ui.components.NoteKoiCompactRetryRow
 import com.notekoi.core.ui.components.NoteKoiContinueReadingCard
 import com.notekoi.core.ui.components.NoteKoiCourseCard
@@ -265,24 +264,7 @@ internal fun homeSectionsFor(
     val isActive = isPlatformAdmin || verificationStatus == null || verificationStatus == ProfileVerificationStatus.ACTIVE
     val loadCourses = user != null && shouldLoadCoursesFor(user) && isActive
 
-    // 1. Status section (active uploads, request-driven offline, failed upload, verification gate)
-    activeUploads.forEach { add(HomeSection.ActiveUpload(it)) }
-
-    if (uiState.hasNetworkFailure) {
-        add(HomeSection.NetworkOfflineBanner)
-    } else if (failedUpload != null) {
-        add(HomeSection.FailedUpload(failedUpload))
-    } else if (verificationStatus == ProfileVerificationStatus.REJECTED) {
-        add(
-            HomeSection.VerificationRejected(
-                user.profile?.rejectedReason ?: "Update your registration details and resubmit.",
-            ),
-        )
-    } else if (verificationStatus == ProfileVerificationStatus.PENDING_VERIFICATION) {
-        add(HomeSection.VerificationPending(isTeacher = isTeacher))
-    }
-
-    // 2. Unified Hero Header + overlapping GlassSurface summary card
+    // 1. Unified Hero Header ALWAYS sits first at the top edge behind the status bar.
     val firstName = user?.name?.trim()?.split(" ")?.firstOrNull().orEmpty()
     val greeting = if (firstName.isNotBlank()) "Hi, $firstName" else "Welcome back"
     val profile = user?.profile
@@ -332,6 +314,23 @@ internal fun homeSectionsFor(
             coursesError = if (loadCourses) uiState.coursesState as? NoteKoiSectionState.Error else null,
         ),
     )
+
+    // 2. At most ONE slim status row directly under the summary card, by strict priority:
+    //    Rejected -> Pending -> Offline -> Upload (failed before active).
+    when {
+        verificationStatus == ProfileVerificationStatus.REJECTED -> add(
+            HomeSection.VerificationRejected(
+                user.profile?.rejectedReason?.takeIf { it.isNotBlank() }
+                    ?: "Update your details and resubmit.",
+            ),
+        )
+        verificationStatus == ProfileVerificationStatus.PENDING_VERIFICATION -> add(
+            HomeSection.VerificationPending(isTeacher = isTeacher),
+        )
+        uiState.hasNetworkFailure -> add(HomeSection.NetworkOfflineBanner)
+        failedUpload != null -> add(HomeSection.FailedUpload(failedUpload))
+        activeUploads.isNotEmpty() -> add(HomeSection.ActiveUpload(activeUploads.last()))
+    }
 
     // 3. At most ONE urgent-count row linking directly to Console (queues & counts live ONLY in Console)
     if (isAuthority && isActive && !uiState.hasNetworkFailure &&
@@ -742,71 +741,79 @@ fun HomeContent(
                 key = { _, item -> item.key },
                 contentType = { _, item -> item::class.simpleName },
             ) { index, section ->
-                val padded = when {
-                    section is HomeSection.HeroHeader -> Modifier
-                    index == 0 -> Modifier
-                        .statusBarsPadding()
-                        .padding(start = spacing.lg, end = spacing.lg, top = spacing.sm)
-                    else -> Modifier.padding(horizontal = spacing.lg)
+                val padded = if (section is HomeSection.HeroHeader) {
+                    Modifier
+                } else {
+                    Modifier.padding(horizontal = spacing.lg)
                 }
 
                 when (section) {
                     is HomeSection.ActiveUpload -> Box(modifier = padded) {
-                        ActiveUploadCard(upload = section.banner, onCancel = { onCancelUpload(section.banner.id) })
+                        val ext = NoteKoiTokens.colors
+                        val upload = section.banner
+                        val message = if (upload.isIndeterminate) {
+                            "Queued: ${upload.title}"
+                        } else {
+                            "Uploading ${upload.title} · ${upload.progress}%"
+                        }
+                        HomeStatusStrip(
+                            icon = Icons.Outlined.CloudUpload,
+                            text = message,
+                            containerColor = ext.warningContainer,
+                            contentColor = ext.onWarningContainer,
+                            actionLabel = "Cancel",
+                            onClick = { onCancelUpload(upload.id) },
+                            progressFraction = if (upload.isIndeterminate) -1f else upload.progress / 100f,
+                        )
                     }
 
                     HomeSection.NetworkOfflineBanner -> Box(modifier = padded) {
-                        NoteKoiActionStatusCard(
-                            title = "You are offline",
-                            subtitle = "Saved files — including encrypted Protected notes — remain readable offline.",
-                            actionLabel = "Open Saved offline",
+                        val ext = NoteKoiTokens.colors
+                        HomeStatusStrip(
                             icon = Icons.Outlined.CloudOff,
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            onAction = onOpenSavedOffline,
+                            text = "Offline. Showing saved files.",
+                            containerColor = ext.warningContainer,
+                            contentColor = ext.onWarningContainer,
+                            actionLabel = "Open",
+                            onClick = onOpenSavedOffline,
                         )
                     }
 
                     is HomeSection.FailedUpload -> Box(modifier = padded) {
-                        NoteKoiActionStatusCard(
-                            title = "Upload failed: ${section.banner.title}",
-                            subtitle = section.banner.errorMessage,
-                            actionLabel = "Retry upload",
+                        HomeStatusStrip(
                             icon = Icons.Outlined.SyncProblem,
+                            text = "Upload failed: ${section.banner.title}",
                             containerColor = MaterialTheme.colorScheme.errorContainer,
                             contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                            onAction = { onRetryUpload(section.banner) },
-                            secondaryActionLabel = "Dismiss",
-                            onSecondaryAction = onDismissFailedUpload,
+                            actionLabel = "Retry",
+                            onClick = { onRetryUpload(section.banner) },
                         )
                     }
 
                     is HomeSection.VerificationRejected -> Box(modifier = padded) {
-                        NoteKoiActionStatusCard(
-                            title = "Profile verification rejected",
-                            subtitle = section.reason,
-                            actionLabel = "Edit & Resubmit",
+                        HomeStatusStrip(
                             icon = Icons.Outlined.ErrorOutline,
+                            text = section.reason,
                             containerColor = MaterialTheme.colorScheme.errorContainer,
                             contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                            onAction = onOpenResubmit,
+                            actionLabel = "Edit and resubmit",
+                            onClick = onOpenResubmit,
                         )
                     }
 
                     is HomeSection.VerificationPending -> Box(modifier = padded) {
-                        val extended = LocalNoteKoiColors.current
-                        NoteKoiActionStatusCard(
-                            title = "Verification pending",
-                            subtitle = if (section.isTeacher) {
-                                "Your college Sub Admin is reviewing your faculty account. Browse Platform resources in the meantime."
-                            } else {
-                                "Your batch CR / Co-CR is reviewing your account. Browse Platform resources in the meantime."
-                            },
-                            actionLabel = "Browse Library",
+                        val ext = NoteKoiTokens.colors
+                        HomeStatusStrip(
                             icon = Icons.Outlined.HourglassTop,
-                            containerColor = extended.warningContainer,
-                            contentColor = extended.onWarningContainer,
-                            onAction = onOpenLibrary,
+                            text = if (section.isTeacher) {
+                                "Verification pending. Your Sub Admin is reviewing your account."
+                            } else {
+                                "Verification pending. Your CR is reviewing your account."
+                            },
+                            containerColor = ext.warningContainer,
+                            contentColor = ext.onWarningContainer,
+                            actionLabel = null,
+                            onClick = null,
                         )
                     }
 
@@ -1111,72 +1118,103 @@ private fun OverlappingHeaderLayout(
     }
 }
 
+/**
+ * Slim single-line status strip (~48dp) rendered directly beneath the summary card.
+ * Uses soft theme container tokens with AA+ contrast and zero filled buttons.
+ */
 @Composable
-private fun ActiveUploadCard(
-    upload: ActiveUploadBanner,
-    onCancel: () -> Unit,
+private fun HomeStatusStrip(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    text: String,
+    containerColor: androidx.compose.ui.graphics.Color,
+    contentColor: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    onClick: (() -> Unit)? = null,
+    progressFraction: Float? = null,
 ) {
-    Card(
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+    val spacing = NoteKoiTokens.spacing
+    val sizes = NoteKoiTokens.sizes
+    val shape = RoundedCornerShape(NoteKoiTokens.radii.md)
+    val border = BorderStroke(sizes.hairline, contentColor.copy(alpha = 0.18f))
+
+    val innerContent: @Composable () -> Unit = {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .padding(horizontal = spacing.md, vertical = spacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(spacing.sm),
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.CloudUpload,
+                    imageVector = icon,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = contentColor,
+                    modifier = Modifier.size(18.dp),
                 )
-                Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                    color = contentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (!actionLabel.isNullOrBlank()) {
                     Text(
-                        text = upload.title,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        text = actionLabel,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = contentColor,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        softWrap = false,
                     )
-                    val statusText = if (upload.isIndeterminate) {
-                        upload.stage
-                    } else {
-                        "${upload.stage} ${upload.progress}%"
-                    }
-                    Text(
-                        text = listOfNotNull(
-                            statusText,
-                            upload.fileName.takeIf { it.isNotBlank() },
-                        ).joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                TextButton(
-                    onClick = onCancel,
-                    modifier = Modifier.defaultMinSize(minHeight = NoteKoiTokens.sizes.minTouchTarget),
-                ) {
-                    Text("Cancel")
                 }
             }
-            if (upload.isIndeterminate) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            } else {
-                LinearProgressIndicator(
-                    progress = { (upload.progress / 100f).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
+            if (progressFraction != null) {
+                val ext = NoteKoiTokens.colors
+                if (progressFraction < 0f) {
+                    LinearProgressIndicator(
+                        color = ext.progress,
+                        trackColor = ext.progressTrack,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = spacing.md),
+                    )
+                } else {
+                    LinearProgressIndicator(
+                        progress = { progressFraction.coerceIn(0f, 1f) },
+                        color = ext.progress,
+                        trackColor = ext.progressTrack,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = spacing.md),
+                    )
+                }
             }
         }
+    }
+
+    if (onClick != null) {
+        Surface(
+            onClick = onClick,
+            shape = shape,
+            color = containerColor,
+            contentColor = contentColor,
+            border = border,
+            modifier = modifier.fillMaxWidth(),
+            content = innerContent,
+        )
+    } else {
+        Surface(
+            shape = shape,
+            color = containerColor,
+            contentColor = contentColor,
+            border = border,
+            modifier = modifier.fillMaxWidth(),
+            content = innerContent,
+        )
     }
 }
 

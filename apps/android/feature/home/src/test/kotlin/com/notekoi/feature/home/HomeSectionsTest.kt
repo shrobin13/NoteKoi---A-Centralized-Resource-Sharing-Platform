@@ -15,12 +15,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 class HomeSectionsTest {
 
     private fun userSession(
         type: UserType = UserType.STUDENT,
         status: ProfileVerificationStatus = ProfileVerificationStatus.ACTIVE,
+        rejectedReason: String? = null,
         roles: List<PublicRole> = emptyList(),
     ) = SessionState.Authenticated(
         user = MeResponse(
@@ -37,6 +39,7 @@ class HomeSectionsTest {
                 department = EntityRef("d1", "CSE"),
                 session = EntityRef("s1", "2023-24"),
                 verificationStatus = status,
+                rejectedReason = rejectedReason,
             ),
         ),
         isOffline = false,
@@ -47,7 +50,7 @@ class HomeSectionsTest {
     }
 
     @Test
-    fun `student home orders status, hero header, continue reading, courses with no urgent row`() {
+    fun `hero header always sits first and offline status strip sits directly underneath`() {
         val courses = sampleCourses(9)
         val sections = homeSectionsFor(
             session = userSession(),
@@ -65,18 +68,16 @@ class HomeSectionsTest {
 
         assertEquals(
             listOf(
-                HomeSection.NetworkOfflineBanner::class,
                 HomeSection.HeroHeader::class,
+                HomeSection.NetworkOfflineBanner::class,
                 HomeSection.ContinueReading::class,
                 HomeSection.CoursesPreview::class,
             ),
             sections.map { it::class },
         )
 
-        // All keys must be unique and stable
         assertEquals(sections.size, sections.map { it.key }.distinct().size)
 
-        // Courses preview capped at STUDENT_COURSE_PREVIEW_LIMIT (6) with See all flag
         val preview = sections.last() as HomeSection.CoursesPreview
         val shown = (preview.state as NoteKoiSectionState.Ready).data
         assertEquals(STUDENT_COURSE_PREVIEW_LIMIT, shown.size)
@@ -85,27 +86,88 @@ class HomeSectionsTest {
     }
 
     @Test
-    fun `pending student does not emit courses section or urgent row`() {
+    fun `pending student keeps header at top and places pending strip below summary card with no courses`() {
         val sections = homeSectionsFor(
             session = userSession(status = ProfileVerificationStatus.PENDING_VERIFICATION),
-            uiState = HomeUiState(coursesState = NoteKoiSectionState.Loading),
+            uiState = HomeUiState(hasNetworkFailure = true, coursesState = NoteKoiSectionState.Loading),
             recent = emptyList(),
             savedOfflineCount = 0,
             failedUpload = null,
-            activeUploads = emptyList(),
+            activeUploads = listOf(
+                ActiveUploadBanner(UUID.randomUUID(), "Slides", "slides.pdf", 40, "Uploading", false),
+            ),
             urgentReviewCount = 5,
         )
 
         assertEquals(
             listOf(
-                HomeSection.VerificationPending::class,
                 HomeSection.HeroHeader::class,
+                HomeSection.VerificationPending::class,
                 HomeSection.ContinueReading::class,
             ),
             sections.map { it::class },
         )
         assertFalse(sections.any { it is HomeSection.CoursesPreview })
         assertFalse(sections.any { it is HomeSection.UrgentConsoleRow })
+    }
+
+    @Test
+    fun `status priority is rejected then pending then offline then upload with only one status shown`() {
+        val active = listOf(
+            ActiveUploadBanner(UUID.randomUUID(), "A", "a.pdf", 10, "Uploading", false),
+            ActiveUploadBanner(UUID.randomUUID(), "B", "b.pdf", 50, "Uploading", false),
+        )
+        val failed = FailedUploadBanner("Failed PDF", "Network error", androidx.work.Data.EMPTY)
+
+        // Rejected beats pending/offline/failed/active
+        val rejectedSections = homeSectionsFor(
+            session = userSession(status = ProfileVerificationStatus.REJECTED, rejectedReason = "ID mismatch"),
+            uiState = HomeUiState(hasNetworkFailure = true),
+            recent = emptyList(),
+            savedOfflineCount = 0,
+            failedUpload = failed,
+            activeUploads = active,
+        )
+        assertEquals(HomeSection.HeroHeader::class, rejectedSections[0]::class)
+        assertEquals(HomeSection.VerificationRejected::class, rejectedSections[1]::class)
+        assertEquals("ID mismatch", (rejectedSections[1] as HomeSection.VerificationRejected).reason)
+        assertEquals(1, rejectedSections.count { it is HomeSection.VerificationRejected || it is HomeSection.VerificationPending || it is HomeSection.NetworkOfflineBanner || it is HomeSection.FailedUpload || it is HomeSection.ActiveUpload })
+
+        // Offline beats failed/active
+        val offlineSections = homeSectionsFor(
+            session = userSession(),
+            uiState = HomeUiState(hasNetworkFailure = true),
+            recent = emptyList(),
+            savedOfflineCount = 0,
+            failedUpload = failed,
+            activeUploads = active,
+        )
+        assertEquals(HomeSection.NetworkOfflineBanner::class, offlineSections[1]::class)
+        assertFalse(offlineSections.any { it is HomeSection.FailedUpload || it is HomeSection.ActiveUpload })
+
+        // Failed upload beats active upload
+        val failedSections = homeSectionsFor(
+            session = userSession(),
+            uiState = HomeUiState(),
+            recent = emptyList(),
+            savedOfflineCount = 0,
+            failedUpload = failed,
+            activeUploads = active,
+        )
+        assertEquals(HomeSection.FailedUpload::class, failedSections[1]::class)
+        assertFalse(failedSections.any { it is HomeSection.ActiveUpload })
+
+        // Active uploads collapse to at most one row
+        val activeSections = homeSectionsFor(
+            session = userSession(),
+            uiState = HomeUiState(),
+            recent = emptyList(),
+            savedOfflineCount = 0,
+            failedUpload = null,
+            activeUploads = active,
+        )
+        assertEquals(1, activeSections.count { it is HomeSection.ActiveUpload })
+        assertEquals("B", (activeSections[1] as HomeSection.ActiveUpload).banner.title)
     }
 
     @Test
