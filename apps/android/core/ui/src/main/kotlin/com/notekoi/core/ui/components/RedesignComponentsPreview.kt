@@ -342,3 +342,75 @@ private fun PaginationStatesDarkPreview() {
     }
 }
 
+@Preview(name = "Segmented Summary - Tab 0 (Light)", showBackground = true, widthDp = 390)
+@Composable
+private fun SegmentedSummaryTab0LightPreview() {
+    NoteKoiTheme(darkTheme = false) {
+        Surface(color = MaterialTheme.colorScheme.primary) {
+            SegmentedSummaryCard(
+                state = NoteKoiSectionState.Ready(
+                    SegmentedSummaryData(
+                        leftTabLabel = "Semester 1",
+                        rightTabLabel = "Saved offline",
+                        valueText = "6",
+                        description = "courses in Semester 1",
+                        actionLabel = "Open",
+                    ),
+                ),
+                selectedIndex = 0,
+                onSelectTab = {},
+                onActionClick = {},
+                modifier = Modifier.padding(NoteKoiTokens.spacing.lg),
+            )
+        }
+    }
+}
+
+@Preview(name = "Segmented Summary - Tab 1 (Light)", showBackground = true, widthDp = 390)
+@Composable
+private fun SegmentedSummaryTab1LightPreview() {
+    NoteKoiTheme(darkTheme = false) {
+        Surface(color = MaterialTheme.colorScheme.primary) {
+            SegmentedSummaryCard(
+                state = NoteKoiSectionState.Ready(
+                    SegmentedSummaryData(
+                        leftTabLabel = "Semester 1",
+                        rightTabLabel = "Saved offline",
+                        valueText = "4",
+                        description = "files saved on this device for offline reading",
+                        actionLabel = "Open",
+                    ),
+                ),
+                selectedIndex = 1,
+                onSelectTab = {},
+                onActionClick = {},
+                modifier = Modifier.padding(NoteKoiTokens.spacing.lg),
+            )
+        }
+    }
+}
+
+@Preview(name = "Segmented Summary - Tab 1 2x Font (Dark)", showBackground = true, widthDp = 390, fontScale = 2.0f)
+@Composable
+private fun SegmentedSummaryTab1Dark2xFontPreview() {
+    NoteKoiTheme(darkTheme = true) {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            SegmentedSummaryCard(
+                state = NoteKoiSectionState.Ready(
+                    SegmentedSummaryData(
+                        leftTabLabel = "Current Semester 1",
+                        rightTabLabel = "Saved offline vault",
+                        valueText = "4",
+                        description = "files saved on this device",
+                        actionLabel = "Open",
+                    ),
+                ),
+                selectedIndex = 1,
+                onSelectTab = {},
+                onActionClick = {},
+                modifier = Modifier.padding(NoteKoiTokens.spacing.lg),
+            )
+        }
+    }
+}
+

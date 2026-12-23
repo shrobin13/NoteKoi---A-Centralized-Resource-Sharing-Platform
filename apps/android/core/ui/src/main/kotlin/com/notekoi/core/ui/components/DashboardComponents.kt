@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -237,6 +238,34 @@ fun SegmentedSummaryCard(
     }
 }
 
+/**
+ * Pure geometry for the sliding pill inside [SegmentedToggleTrack].
+ * Pill width equals `(trackWidth - 2 * horizontalPadding) / tabCount`, and offset equals
+ * `slideFraction * pillWidth` so both ends stay aligned with the tab halves.
+ */
+data class SegmentedPillLayout(
+    val pillWidthPx: Float,
+    val pillOffsetPx: Float,
+)
+
+fun computeSegmentedPillLayout(
+    trackWidthPx: Float,
+    horizontalPaddingPx: Float,
+    tabCount: Int,
+    slideFraction: Float,
+): SegmentedPillLayout {
+    val safeTabCount = tabCount.coerceAtLeast(1)
+    val innerWidth = (trackWidthPx - horizontalPaddingPx * 2f).coerceAtLeast(0f)
+    val pillWidth = innerWidth / safeTabCount
+    val maxOffset = (innerWidth - pillWidth).coerceAtLeast(0f)
+    val overshootPad = pillWidth * 0.15f
+    val offset = (slideFraction * pillWidth).coerceIn(-overshootPad, maxOffset + overshootPad)
+    return SegmentedPillLayout(
+        pillWidthPx = pillWidth,
+        pillOffsetPx = offset,
+    )
+}
+
 @Composable
 private fun SegmentedToggleTrack(
     leftLabel: String,
@@ -252,60 +281,77 @@ private fun SegmentedToggleTrack(
     val spacing = NoteKoiTokens.spacing
     val radii = NoteKoiTokens.radii
     val sizes = NoteKoiTokens.sizes
+    val density = LocalDensity.current
+    val tabs = listOf(leftLabel, rightLabel)
+    val pillShape = RoundedCornerShape(radii.pill)
 
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(radii.pill))
-            .background(trackColor)
-            .padding(spacing.xs),
+            .clip(pillShape)
+            .background(trackColor),
     ) {
-        val segmentWidth = maxWidth / 2
-        val segmentWidthPx = with(LocalDensity.current) { segmentWidth.toPx() }
-        val pillShape = RoundedCornerShape(radii.pill)
+        val trackWidthPx = with(density) { maxWidth.toPx() }
+        val paddingPx = with(density) { spacing.xs.toPx() }
+        val pillLayout = computeSegmentedPillLayout(
+            trackWidthPx = trackWidthPx,
+            horizontalPaddingPx = paddingPx,
+            tabCount = tabs.size,
+            slideFraction = slideFraction,
+        )
+        val pillWidth = with(density) { pillLayout.pillWidthPx.toDp() }
 
-        Box(modifier = Modifier.matchParentSize()) {
-            Box(
-                modifier = Modifier
-                    .width(segmentWidth)
-                    .matchParentSize()
-                    .graphicsLayer { translationX = slideFraction * segmentWidthPx }
-                    .shadow(elevation = 2.dp, shape = pillShape)
-                    .background(activePillColor, pillShape),
-            )
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
+        // Inner container clipped to the track so the 450ms overshoot never paints outside.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(spacing.xs)
+                .clip(pillShape),
         ) {
-            listOf(leftLabel, rightLabel).forEachIndexed { index, label ->
-                val isSelected = selectedIndex == index
-                val tabInteractionSource = remember { MutableInteractionSource() }
+            // Pill layer sized strictly to pillWidth x Row height (matchParentSize is only on the wrapper).
+            Box(modifier = Modifier.matchParentSize()) {
                 Box(
-                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = sizes.minTouchTarget)
-                        .pressScale(tabInteractionSource)
-                        .clip(pillShape)
-                        .clickable(
-                            interactionSource = tabInteractionSource,
-                            indication = null,
-                            role = Role.Tab,
-                        ) { onSelectTab(index) }
-                        .padding(horizontal = spacing.sm, vertical = spacing.xs),
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        ),
-                        color = if (isSelected) activeTextColor else colors.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                    )
+                        .width(pillWidth)
+                        .fillMaxHeight()
+                        .graphicsLayer { translationX = pillLayout.pillOffsetPx }
+                        .shadow(elevation = 2.dp, shape = pillShape)
+                        .background(activePillColor, pillShape),
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                tabs.forEachIndexed { index, label ->
+                    val isSelected = selectedIndex == index
+                    val tabInteractionSource = remember { MutableInteractionSource() }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = sizes.minTouchTarget)
+                            .pressScale(tabInteractionSource)
+                            .clip(pillShape)
+                            .clickable(
+                                interactionSource = tabInteractionSource,
+                                indication = null,
+                                role = Role.Tab,
+                            ) { onSelectTab(index) }
+                            .padding(horizontal = spacing.sm, vertical = spacing.xs),
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            ),
+                            color = if (isSelected) activeTextColor else colors.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
             }
         }

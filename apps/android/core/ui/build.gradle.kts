@@ -37,4 +37,5 @@ dependencies {
     api(libs.androidx.compose.material.icons.extended)
     api(libs.haze)
     debugImplementation(libs.androidx.compose.ui.tooling)
+    testImplementation(libs.junit)
 }
