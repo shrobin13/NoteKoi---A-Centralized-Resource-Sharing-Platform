@@ -577,7 +577,7 @@ For protected Android downloads (`isProtected = true`, restricted to PDF, PNG, a
 
 - The `Comment` Prisma model exists, but no comment API routes or client UI are implemented.
 - `S3` exists in the `StorageProvider` enum, while runtime storage supports `LOCAL` and `GOOGLE_DRIVE`.
-- In `apps/web`, `/admin/*` pages exist under `RequireRole`, but `AppShell` does not link to them; `apps/web/src/features/folders/` and `Resubmit`/profile-edit UI are also not wired into web routes (these workflows are wired in `apps/android`).
+- In `apps/web`, the profile page shows account details and display preferences, but profile editing and rejected-profile resubmission are not implemented; these workflows are available in `apps/android`.
 - The API exposes `/api/v1/users/me/push-token` for device push tokens, and Android defines the Retrofit endpoint, but Firebase Cloud Messaging (FCM) client registration is not yet wired in `apps/android`.
 - The seed script is development-only and is intentionally destructive to its demo namespace: rerunning it rebuilds the demo data.
 - `packages/` is reserved for future shared packages and is currently empty.
