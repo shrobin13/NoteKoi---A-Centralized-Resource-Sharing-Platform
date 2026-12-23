@@ -405,46 +405,87 @@ fun BookHeader(
             )
 
             val bellInteractionSource = remember { MutableInteractionSource() }
-            Box(contentAlignment = Alignment.TopEnd) {
+            val isLargeFont = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f
+            val bellDesc = if (unreadNotificationCount > 0) {
+                "Inbox, $unreadNotificationCount unread"
+            } else {
+                "Inbox"
+            }
+            val badgeLabel = if (unreadNotificationCount > 99) "99+" else unreadNotificationCount.toString()
+
+            if (unreadNotificationCount > 0 && isLargeFont) {
                 Surface(
                     onClick = onNotificationClick,
                     interactionSource = bellInteractionSource,
-                    shape = CircleShape,
+                    shape = RoundedCornerShape(NoteKoiTokens.radii.pill),
                     color = if (ext.isDark) colors.surfaceContainerHigh else colors.surfaceContainerLowest.copy(alpha = 0.92f),
                     contentColor = colors.onSurface,
                     border = BorderStroke(sizes.hairline, ext.glassBorder),
                     modifier = Modifier
-                        .size(sizes.searchBarHeight)
+                        .defaultMinSize(minWidth = sizes.searchBarHeight, minHeight = sizes.searchBarHeight)
                         .pressScale(bellInteractionSource),
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                        modifier = Modifier.padding(horizontal = spacing.sm, vertical = spacing.xs),
+                    ) {
                         Icon(
                             imageVector = Icons.Outlined.Notifications,
-                            contentDescription = if (unreadNotificationCount > 0) {
-                                "Inbox, $unreadNotificationCount unread"
-                            } else {
-                                "Inbox"
-                            },
+                            contentDescription = bellDesc,
                             tint = colors.onSurface,
                             modifier = Modifier.size(sizes.iconMd),
                         )
+                        Surface(
+                            color = ext.gold,
+                            contentColor = ext.onGold,
+                            shape = RoundedCornerShape(NoteKoiTokens.radii.pill),
+                        ) {
+                            Text(
+                                text = badgeLabel,
+                                style = NoteKoiMonoStyle.copy(fontWeight = FontWeight.Bold),
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                            )
+                        }
                     }
                 }
-
-                if (unreadNotificationCount > 0) {
-                    val label = if (unreadNotificationCount > 99) "99+" else unreadNotificationCount.toString()
+            } else {
+                Box(contentAlignment = Alignment.TopEnd) {
                     Surface(
-                        color = ext.gold,
-                        contentColor = ext.onGold,
-                        shape = RoundedCornerShape(NoteKoiTokens.radii.pill),
-                        modifier = Modifier.padding(top = 0.dp, end = 0.dp),
+                        onClick = onNotificationClick,
+                        interactionSource = bellInteractionSource,
+                        shape = CircleShape,
+                        color = if (ext.isDark) colors.surfaceContainerHigh else colors.surfaceContainerLowest.copy(alpha = 0.92f),
+                        contentColor = colors.onSurface,
+                        border = BorderStroke(sizes.hairline, ext.glassBorder),
+                        modifier = Modifier
+                            .size(sizes.searchBarHeight)
+                            .pressScale(bellInteractionSource),
                     ) {
-                        Text(
-                            text = label,
-                            style = NoteKoiMonoStyle.copy(fontWeight = FontWeight.Bold),
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.Notifications,
+                                contentDescription = bellDesc,
+                                tint = colors.onSurface,
+                                modifier = Modifier.size(sizes.iconMd),
+                            )
+                        }
+                    }
+
+                    if (unreadNotificationCount > 0) {
+                        Surface(
+                            color = ext.gold,
+                            contentColor = ext.onGold,
+                            shape = RoundedCornerShape(NoteKoiTokens.radii.pill),
+                        ) {
+                            Text(
+                                text = badgeLabel,
+                                style = NoteKoiMonoStyle.copy(fontWeight = FontWeight.Bold),
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                            )
+                        }
                     }
                 }
             }

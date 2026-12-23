@@ -82,6 +82,7 @@ fun LibraryScreen(
     pendingOpenCourse: SemesterCourseItem? = null,
     onPendingCourseConsumed: () -> Unit = {},
     onBackFromCourse: (() -> Unit)? = null,
+    onShowSnackbar: ((String) -> Unit)? = null,
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -108,13 +109,21 @@ fun LibraryScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(state.actionMessage) {
         state.actionMessage?.let {
-            snackbarHostState.showSnackbar(it)
+            if (onShowSnackbar != null) {
+                onShowSnackbar(it)
+            } else {
+                snackbarHostState.showSnackbar(it)
+            }
             viewModel.clearActionMessage()
         }
     }
 
-    Scaffold(
-        topBar = {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
             if (showTopBar) {
                 NoteKoiTopAppBar(
                     title = "Library",
@@ -123,12 +132,7 @@ fun LibraryScreen(
                     onProfileOrSignInClick = onProfileClick,
                 )
             }
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-    ) { innerPadding ->
-        Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             if (state.selectedCourse != null) {
                 val handleCourseBack: () -> Unit = {
                     viewModel.backToCourses()
@@ -216,6 +220,16 @@ fun LibraryScreen(
                     onDismiss = { viewModel.setTeacherCourseLinkerVisible(false) },
                 )
             }
+            }
+        }
+        if (onShowSnackbar == null) {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 84.dp),
+            )
         }
     }
 }

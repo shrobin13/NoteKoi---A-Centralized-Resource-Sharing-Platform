@@ -69,6 +69,7 @@ import com.notekoi.core.ui.components.PickerOption
 import com.notekoi.core.ui.components.ProtectedBadge
 import com.notekoi.core.ui.components.SearchableMultiSelectSheet
 import com.notekoi.core.ui.theme.NoteKoiMonoStyle
+import com.notekoi.core.ui.components.NoteKoiSubScreenTopBar
 import com.notekoi.core.ui.theme.NoteKoiTheme
 import com.notekoi.core.ui.theme.NoteKoiViewerTheme
 import com.notekoi.core.ui.theme.NoteKoiViewerTokens
@@ -129,20 +130,10 @@ fun ResourceDetailScreen(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
-                title = { Text("Resource detail", style = MaterialTheme.typography.titleLarge) },
-                navigationIcon = {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                    ) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface,
-                ),
+            NoteKoiSubScreenTopBar(
+                title = "Resource detail",
+                onBack = onBack,
+                applyStatusBarPadding = true,
             )
         },
         containerColor = MaterialTheme.colorScheme.background,
@@ -1448,6 +1439,7 @@ internal fun InAppDocumentViewerChrome(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -1461,13 +1453,19 @@ internal fun InAppDocumentViewerChrome(
                             text = if (isOfflineSaved) "Saved offline" else "Streaming preview",
                             style = MaterialTheme.typography.labelMedium,
                             color = viewerColors.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
+
+                    Spacer(Modifier.width(12.dp))
 
                     Text(
                         text = "Page $currentPage of ${totalPages.coerceAtLeast(1)}",
                         style = NoteKoiMonoStyle.copy(fontSize = 12.sp),
                         color = viewerColors.onSurfaceMuted,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
             }

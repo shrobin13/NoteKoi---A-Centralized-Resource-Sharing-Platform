@@ -304,6 +304,7 @@ fun NoteKoiAppShell(
                     title = "Inbox",
                     subtitle = if (unreadCount > 0) "$unreadCount unread" else "Notifications",
                     onBack = { showInboxOverlay = false },
+                    applyStatusBarPadding = true,
                 )
             },
         ) { innerPad ->
@@ -644,6 +645,9 @@ fun NoteKoiAppShell(
                                 } else {
                                     null
                                 },
+                                onShowSnackbar = { msg ->
+                                    scope.launch { snackbarHostState.showSnackbar(msg) }
+                                },
                             )
                             RootTab.MY_SPACE -> MySpaceScreen(
                                 initialTab = mySpaceInitialTab,
@@ -669,6 +673,9 @@ fun NoteKoiAppShell(
                                     } else if (isActiveUser && !isOffline) {
                                         showUploadDialog = true
                                     }
+                                },
+                                onShowSnackbar = { msg ->
+                                    scope.launch { snackbarHostState.showSnackbar(msg) }
                                 },
                             )
                             RootTab.PROFILE -> {

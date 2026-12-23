@@ -2,6 +2,7 @@ package com.notekoi.feature.myspace
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -69,6 +70,7 @@ fun MySpaceScreen(
     onOpenOfflineFile: (DownloadedFileEntity) -> Unit,
     onUploadClick: () -> Unit,
     onOpenUploadNewVersion: (String) -> Unit = onOpenResource,
+    onShowSnackbar: ((String) -> Unit)? = null,
     viewModel: MySpaceViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -93,7 +95,11 @@ fun MySpaceScreen(
     LaunchedEffect(state.errorMessage, state.successMessage) {
         val message = state.successMessage ?: state.errorMessage
         if (!message.isNullOrBlank()) {
-            snackbarHostState.showSnackbar(message)
+            if (onShowSnackbar != null) {
+                onShowSnackbar(message)
+            } else {
+                snackbarHostState.showSnackbar(message)
+            }
             viewModel.clearMessages()
         }
     }
@@ -338,13 +344,15 @@ fun MySpaceScreen(
             )
         }
 
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 12.dp),
-        )
+        if (onShowSnackbar == null) {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 84.dp),
+            )
+        }
     }
 }
 
@@ -409,54 +417,15 @@ fun MySpaceContent(
         state.folders.filter { it.parentId == null }.ifEmpty { state.folders }
     }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        bottomBar = {
-            if (state.isTeacher && state.teacherBulkMode && resolvedTab == MySpaceTab.UPLOADS) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    tonalElevation = 4.dp,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = "${state.selectedUploadIds.size} selected",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        )
-                        Button(
-                            onClick = onOpenBulkShare,
-                            enabled = state.selectedUploadIds.isNotEmpty(),
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary,
-                            ),
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                        ) {
-                            Text(
-                                text = "Share to batches",
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            )
-                        }
-                    }
-                }
-            }
-        },
-    ) { innerPadding ->
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
+                .weight(1f)
+                .fillMaxWidth(),
         ) {
             // M3 Primary Tab Row:
             // Students & CRs: Uploads | Saved offline (2 tabs)
@@ -539,6 +508,43 @@ fun MySpaceContent(
                     onRemoveOffline = onRemoveOffline,
                     onBrowseLibraryClick = onBrowseLibraryClick,
                 )
+            }
+        }
+        if (state.isTeacher && state.teacherBulkMode && resolvedTab == MySpaceTab.UPLOADS) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                tonalElevation = 4.dp,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "${state.selectedUploadIds.size} selected",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    )
+                    Button(
+                        onClick = onOpenBulkShare,
+                        enabled = state.selectedUploadIds.isNotEmpty(),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    ) {
+                        Text(
+                            text = "Share to batches",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        )
+                    }
+                }
             }
         }
     }
@@ -1389,57 +1395,40 @@ fun FolderDetailContent(
     var detailsItem by remember { mutableStateOf<ResourceListItem?>(null) }
     var actionSheetItem by remember { mutableStateOf<ResourceListItem?>(null) }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            TopAppBar(
-                windowInsets = WindowInsets(0, 0, 0, 0),
-                title = {
-                    Text(
-                        text = folder.name,
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                navigationIcon = {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier.size(48.dp),
-                    ) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                actions = {
-                    IconButton(
-                        onClick = onCreateSubfolder,
-                        modifier = Modifier.size(48.dp),
-                    ) {
-                        Icon(Icons.Outlined.CreateNewFolder, contentDescription = "New subfolder")
-                    }
-                    Button(
-                        onClick = onUploadToFolder,
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .padding(end = 8.dp)
-                            .defaultMinSize(minHeight = 48.dp),
-                    ) {
-                        Icon(Icons.Outlined.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Upload")
-                    }
-                },
-            )
-        },
-    ) { innerPadding ->
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        NoteKoiSubScreenTopBar(
+            title = folder.name,
+            onBack = onBack,
+            actions = {
+                IconButton(
+                    onClick = onCreateSubfolder,
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Icon(Icons.Outlined.CreateNewFolder, contentDescription = "New subfolder")
+                }
+                Button(
+                    onClick = onUploadToFolder,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .padding(end = 8.dp)
+                        .defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Icon(Icons.Outlined.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Upload")
+                }
+            },
+        )
         PullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = onRefresh,
             modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
+                .weight(1f)
+                .fillMaxWidth(),
         ) {
             Column(
                 modifier = Modifier.fillMaxSize(),
