@@ -437,7 +437,7 @@ fun NoteKoiAuthorityDrawerContent(
                                     Text(
                                         text = count.toString(),
                                         style = NoteKoiMonoStyle.copy(
-                                            fontSize = 11.sp,
+                                            fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
                                         ),

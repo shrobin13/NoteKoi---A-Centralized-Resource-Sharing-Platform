@@ -118,7 +118,7 @@ fun NoteKoiFileTypeTile(
         Text(
             text = fileTypeBadge.take(4),
             style = NoteKoiMonoStyle.copy(
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.2).sp,
             ),
@@ -263,7 +263,7 @@ fun NoteKoiCompactListRow(
                     Text(
                         text = leadingBadge.take(4),
                         style = NoteKoiMonoStyle.copy(
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = (-0.2).sp,
                         ),
@@ -749,7 +749,7 @@ fun NoteKoiRowActionsSheet(
                         Text(
                             text = leadingBadge.take(4),
                             style = NoteKoiMonoStyle.copy(
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = (-0.2).sp,
                             ),

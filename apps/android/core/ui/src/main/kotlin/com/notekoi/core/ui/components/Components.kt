@@ -215,8 +215,8 @@ fun NoteKoiTopAppBar(
                         Text(
                             text = subtitle,
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 11.5.sp,
-                                lineHeight = 14.sp,
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp,
                             ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2,
@@ -253,7 +253,7 @@ fun NoteKoiTopAppBar(
                                     ) {
                                         Text(
                                             text = if (unreadNotificationCount > 99) "99+" else unreadNotificationCount.toString(),
-                                            style = NoteKoiMonoStyle.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                            style = NoteKoiMonoStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
                                         )
                                     }
                                 },
@@ -391,8 +391,8 @@ fun NoteKoiSubScreenTopBar(
                         Text(
                             text = subtitle,
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 11.5.sp,
-                                lineHeight = 14.sp,
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp,
                             ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2,
@@ -744,7 +744,7 @@ fun NoteKoiResourceCard(
                         ) {
                             Text(
                                 text = audienceLabel,
-                                style = NoteKoiMonoStyle.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                style = NoteKoiMonoStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                             )
                         }
@@ -812,7 +812,7 @@ fun NoteKoiResourceCard(
                         ) {
                             Text(
                                 text = uploaderRoleTag,
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
                             )
                         }

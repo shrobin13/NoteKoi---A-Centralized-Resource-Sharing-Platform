@@ -710,7 +710,7 @@ private fun UploadsTabContent(
                             ) {
                                 Text(
                                     text = "$activeFilterCount",
-                                    style = NoteKoiMonoStyle.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                    style = NoteKoiMonoStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
                                 )
                             }
                         }

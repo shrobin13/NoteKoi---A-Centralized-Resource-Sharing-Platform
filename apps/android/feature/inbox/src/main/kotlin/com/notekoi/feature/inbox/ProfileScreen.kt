@@ -316,7 +316,7 @@ fun ProfileScreen(
                                     role.expiresAt?.let { exp ->
                                         Text(
                                             text = "Exp: $exp",
-                                            style = NoteKoiMonoStyle.copy(fontSize = 11.sp),
+                                            style = NoteKoiMonoStyle.copy(fontSize = 12.sp),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
