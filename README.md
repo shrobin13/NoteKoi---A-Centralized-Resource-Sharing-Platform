@@ -345,6 +345,8 @@ The API explicitly requires Node 24 (`>=24 <25`). PostgreSQL is **not** defined 
 
 ## Local setup
 
+For complete backend and Android setup commands, including USB and wireless debugging, see [SETUP.md](SETUP.md).
+
 ### 1. Start Redis
 
 From the repository root:
