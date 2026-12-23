@@ -1,10 +1,7 @@
 package com.notekoi.core.ui.components
 
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -39,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -323,22 +321,15 @@ fun BookHeader(
     )
 
     val reducedMotion = rememberIsReducedMotionEnabled()
-    val floatOffsetDp: Float
-    if (animateBook && !reducedMotion) {
-        val transition = rememberInfiniteTransition(label = "stack_mark_motion")
-        val floatAnim by transition.animateFloat(
-            initialValue = 3f,
-            targetValue = -6f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 6000, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse,
-            ),
-            label = "stack_mark_float_y",
-        )
-        floatOffsetDp = floatAnim
-    } else {
-        floatOffsetDp = 0f
+    val bookEntrance = remember { Animatable(if (animateBook && !reducedMotion) 6f else 0f) }
+    LaunchedEffect(animateBook, reducedMotion) {
+        if (animateBook && !reducedMotion) {
+            bookEntrance.animateTo(0f, tween(durationMillis = 650, easing = FastOutSlowInEasing))
+        } else {
+            bookEntrance.snapTo(0f)
+        }
     }
+    val floatOffsetDp = bookEntrance.value
 
     val shape = RoundedCornerShape(
         bottomStart = 28.dp,

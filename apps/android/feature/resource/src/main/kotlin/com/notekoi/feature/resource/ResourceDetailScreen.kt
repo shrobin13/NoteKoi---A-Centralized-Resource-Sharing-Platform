@@ -1121,7 +1121,14 @@ fun InAppDocumentViewerScreen(
                 var imageBitmap by remember(viewer.previewFile) { mutableStateOf<Bitmap?>(null) }
                 LaunchedEffect(viewer.previewFile) {
                     imageBitmap = withContext(Dispatchers.IO) {
-                        BitmapFactory.decodeFile(viewer.previewFile.absolutePath)
+                        val path = viewer.previewFile.absolutePath
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeFile(path, bounds)
+                        var sampleSize = 1
+                        while (bounds.outWidth / sampleSize > 1600 || bounds.outHeight / sampleSize > 2400) {
+                            sampleSize *= 2
+                        }
+                        BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sampleSize })
                     }
                 }
                 var scale by remember { mutableFloatStateOf(1f) }
@@ -1181,7 +1188,14 @@ fun InAppDocumentViewerScreen(
             }
             pfdAndRenderer != null -> {
                 val renderer = pfdAndRenderer.second
-                val pageCache = remember(renderer) { LruCache<Int, Bitmap>(6) }
+                // Bound cached bitmap bytes, rather than the number of pages: page sizes vary widely.
+                val pageCache = remember(renderer) {
+                    object : LruCache<Int, Bitmap>(24 * 1024) {
+                        override fun sizeOf(key: Int, value: Bitmap): Int =
+                            (value.allocationByteCount / 1024).coerceAtLeast(1)
+                    }
+                }
+                val displayWidth = context.resources.displayMetrics.widthPixels.coerceAtMost(1600)
                 val listState = rememberLazyListState()
                 var zoomScale by remember { mutableFloatStateOf(1f) }
 
@@ -1223,10 +1237,14 @@ fun InAppDocumentViewerScreen(
                                     val rendered = withContext(Dispatchers.IO) {
                                         synchronized(renderer) {
                                             renderer.openPage(index).use { page ->
-                                                val scaleFactor = 2
+                                                val scaleFactor = minOf(
+                                                    2f,
+                                                    displayWidth / page.width.toFloat(),
+                                                    2400f / page.height.toFloat(),
+                                                )
                                                 val bmp = Bitmap.createBitmap(
-                                                    (page.width * scaleFactor).coerceAtMost(2400),
-                                                    (page.height * scaleFactor).coerceAtMost(3400),
+                                                    (page.width * scaleFactor).toInt().coerceAtLeast(1),
+                                                    (page.height * scaleFactor).toInt().coerceAtLeast(1),
                                                     Bitmap.Config.ARGB_8888,
                                                 )
                                                 bmp.eraseColor(android.graphics.Color.WHITE)
