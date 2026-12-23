@@ -114,8 +114,10 @@ fun GlassSurface(
     }
 
     val blurModifier = if (hazeState != null) {
+        val hazeBackgroundColor = if (ext.isDark) colors.background else colors.surfaceContainerLowest
         Modifier.hazeChild(state = hazeState) {
             blurEnabled = true
+            backgroundColor = hazeBackgroundColor
             this.blurRadius = blurRadius
             tints = listOf(HazeTint(tintColor))
             fallbackTint = HazeTint(fallbackColor)
