@@ -62,7 +62,9 @@ import com.notekoi.feature.upload.UploadWorker
 import dagger.hilt.android.AndroidEntryPoint
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 enum class RootTab(val label: String, val icon: ImageVector) {
@@ -215,7 +217,7 @@ fun NoteKoiAppShell(
     LaunchedEffect(Unit) {
         val seenSucceededIds = mutableSetOf<java.util.UUID>()
         var initialized = false
-        WorkManager.getInstance(appContext)
+        withContext(Dispatchers.IO) { WorkManager.getInstance(appContext) }
             .getWorkInfosByTagFlow(UploadWorker.TAG_UPLOAD)
             .collect { infos ->
                 if (!initialized) {

@@ -98,6 +98,7 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -106,9 +107,13 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -386,7 +391,11 @@ class HomeViewModel @Inject constructor(
     readingProgressDao: ReadingProgressDao,
     downloadedFileDao: DownloadedFileDao,
 ) : ViewModel() {
-    private val workManager = WorkManager.getInstance(context)
+    private val workManager by lazy { WorkManager.getInstance(context) }
+    private val uploadWorkInfos = flow {
+        emitAll(workManager.getWorkInfosByTagFlow(UploadWorker.TAG_UPLOAD))
+    }.flowOn(Dispatchers.IO)
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
     val session: StateFlow<SessionState> = sessionManager.state
 
@@ -404,8 +413,7 @@ class HomeViewModel @Inject constructor(
         .map { it.size }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
-    val failedUpload: StateFlow<FailedUploadBanner?> = workManager
-        .getWorkInfosByTagFlow(UploadWorker.TAG_UPLOAD)
+    val failedUpload: StateFlow<FailedUploadBanner?> = uploadWorkInfos
         .map { infos ->
             val failed = infos.lastOrNull { it.state == WorkInfo.State.FAILED } ?: return@map null
             val data = failed.outputData
@@ -415,8 +423,7 @@ class HomeViewModel @Inject constructor(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    val activeUploads: StateFlow<List<ActiveUploadBanner>> = workManager
-        .getWorkInfosByTagFlow(UploadWorker.TAG_UPLOAD)
+    val activeUploads: StateFlow<List<ActiveUploadBanner>> = uploadWorkInfos
         .map { infos ->
             infos
                 .filter { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.RUNNING }
