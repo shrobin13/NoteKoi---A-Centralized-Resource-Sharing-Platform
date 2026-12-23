@@ -84,7 +84,7 @@ const directUploadToDrive = async (
 };
 
 export const uploadResource = async (
-  input: ResourceUploadInput,
+  input: ResourceUploadInput & { isProtected?: boolean },
   file: File,
   onProgress?: (percent: number) => void,
 ): Promise<ResourceUploadResult> => {

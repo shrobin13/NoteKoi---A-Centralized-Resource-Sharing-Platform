@@ -1,10 +1,11 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { Bell, BookOpen } from "lucide-react";
+import { Bell } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { NoteKoiLogo } from "@/components/notekoi-logo";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -45,8 +46,8 @@ export function Navbar() {
   return (
     <header className="border-b bg-white/80 backdrop-blur">
       <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-3 px-4 py-3 md:px-6">
-        <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight">
-          <BookOpen className="size-5" aria-hidden />
+        <Link href="/" className="flex items-center gap-2.5 font-semibold tracking-tight">
+          <NoteKoiLogo className="size-7" />
           NoteKoi
         </Link>
 
