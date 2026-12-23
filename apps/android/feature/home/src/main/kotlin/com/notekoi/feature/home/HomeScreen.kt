@@ -327,7 +327,8 @@ internal fun homeSectionsFor(
         verificationStatus == ProfileVerificationStatus.PENDING_VERIFICATION -> add(
             HomeSection.VerificationPending(isTeacher = isTeacher),
         )
-        uiState.hasNetworkFailure -> add(HomeSection.NetworkOfflineBanner)
+        uiState.hasNetworkFailure && (!loadCourses || uiState.coursesState !is NoteKoiSectionState.Error) ->
+            add(HomeSection.NetworkOfflineBanner)
         failedUpload != null -> add(HomeSection.FailedUpload(failedUpload))
         activeUploads.isNotEmpty() -> add(HomeSection.ActiveUpload(activeUploads.last()))
     }
@@ -719,12 +720,6 @@ fun HomeContent(
     val spacing = NoteKoiTokens.spacing
     val listState = rememberLazyListState()
 
-    LaunchedEffect(uiState.hasNetworkFailure) {
-        if (uiState.hasNetworkFailure) {
-            listState.scrollToItem(0)
-        }
-    }
-
     PullToRefreshBox(
         isRefreshing = uiState.isRefreshing,
         onRefresh = onRefresh,
@@ -866,6 +861,15 @@ fun HomeContent(
                                 ),
                             )
                             section.isCoursesLoading -> NoteKoiSectionState.Loading
+                            section.coursesError != null && uiState.hasNetworkFailure -> NoteKoiSectionState.Ready(
+                                SegmentedSummaryData(
+                                    leftTabLabel = section.primaryTabLabel,
+                                    rightTabLabel = "Saved offline",
+                                    valueText = "",
+                                    description = "Courses are unavailable. Saved files are ready to read.",
+                                    actionLabel = "Open saved",
+                                ),
+                            )
                             section.coursesError != null -> section.coursesError
                             else -> NoteKoiSectionState.Ready(
                                 SegmentedSummaryData(
@@ -901,7 +905,8 @@ fun HomeContent(
                                     selectedIndex = selectedSummaryTab,
                                     onSelectTab = { selectedSummaryTab = it },
                                     onActionClick = {
-                                        if (selectedSummaryTab == 1) onOpenSavedOffline() else onOpenLibrary()
+                                        if (selectedSummaryTab == 1 || uiState.hasNetworkFailure) onOpenSavedOffline()
+                                        else onOpenLibrary()
                                     },
                                     hazeState = summaryHazeState,
                                     compactErrorTabs = section.primaryTabLabel to "Saved offline",

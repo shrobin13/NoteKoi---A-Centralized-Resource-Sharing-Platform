@@ -244,6 +244,14 @@ fun ProgressiveUploadDialog(
     var description by remember { mutableStateOf("") }
     var tags by remember { mutableStateOf<List<String>>(emptyList()) }
     var isProtected by remember { mutableStateOf(false) }
+    var showDiscardConfirmation by remember { mutableStateOf(false) }
+    val requestDismiss = {
+        if (selectedUri != null || title.isNotBlank() || description.isNotBlank() || tags.isNotEmpty()) {
+            showDiscardConfirmation = true
+        } else {
+            onDismiss()
+        }
+    }
 
     // Synchronize initial selections from options or parameters
     LaunchedEffect(options.courses, preselectedCourseId) {
@@ -300,7 +308,7 @@ fun ProgressiveUploadDialog(
     }
 
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = requestDismiss,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
@@ -382,7 +390,23 @@ fun ProgressiveUploadDialog(
                     onEnqueued(title.trim())
                 }
             },
-            onCloseClick = onDismiss,
+            onCloseClick = requestDismiss,
+        )
+    }
+    if (showDiscardConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showDiscardConfirmation = false },
+            title = { Text("Discard upload?") },
+            text = { Text("Your selected file and form details will be lost.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDiscardConfirmation = false
+                    onDismiss()
+                }) { Text("Discard") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscardConfirmation = false }) { Text("Keep editing") }
+            },
         )
     }
 }
