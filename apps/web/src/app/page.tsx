@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { NoteKoiLogo } from "@/components/notekoi-logo";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -7,10 +6,7 @@ export default function HomePage() {
   return (
     <div className="flex flex-col gap-8">
       <section className="flex flex-col gap-4">
-        <div className="flex items-center gap-2.5">
-          <NoteKoiLogo className="size-6" />
-          <p className="text-sm font-medium uppercase tracking-widest text-muted-foreground">NoteKoi</p>
-        </div>
+        <p className="text-sm font-medium uppercase tracking-widest text-muted-foreground">NoteKoi</p>
         <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">
           Course notes, shared by the people who take the course.
         </h1>
