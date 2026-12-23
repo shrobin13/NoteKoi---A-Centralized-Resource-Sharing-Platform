@@ -798,6 +798,7 @@ fun HomeContent(
                             contentColor = MaterialTheme.colorScheme.onErrorContainer,
                             actionLabel = "Edit and resubmit",
                             onClick = onOpenResubmit,
+                            maxLinesLargeFont = 2,
                         )
                     }
 
@@ -1119,7 +1120,9 @@ private fun OverlappingHeaderLayout(
 }
 
 /**
- * Slim single-line status strip (~48dp) rendered directly beneath the summary card.
+ * Slim status strip (~48dp) rendered directly beneath the summary card.
+ * Stays single-line at normal font size; at large font (>= 1.3x), wraps up to
+ * [maxLinesLargeFont] lines and stacks the text action underneath so text isn't cut off.
  * Uses soft theme container tokens with AA+ contrast and zero filled buttons.
  */
 @Composable
@@ -1132,44 +1135,93 @@ private fun HomeStatusStrip(
     actionLabel: String? = null,
     onClick: (() -> Unit)? = null,
     progressFraction: Float? = null,
+    maxLinesLargeFont: Int = 3,
 ) {
     val spacing = NoteKoiTokens.spacing
     val sizes = NoteKoiTokens.sizes
     val shape = RoundedCornerShape(NoteKoiTokens.radii.md)
     val border = BorderStroke(sizes.hairline, contentColor.copy(alpha = 0.18f))
+    val isLargeFont = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f
 
     val innerContent: @Composable () -> Unit = {
         Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .padding(horizontal = spacing.md, vertical = spacing.xs),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(spacing.sm),
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = contentColor,
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                    color = contentColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (!actionLabel.isNullOrBlank()) {
+            if (isLargeFont) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .padding(horizontal = spacing.md, vertical = spacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(spacing.xs),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = contentColor,
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .size(18.dp),
+                        )
+                        Text(
+                            text = text,
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                            color = contentColor,
+                            maxLines = maxLinesLargeFont,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (!actionLabel.isNullOrBlank()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            Text(
+                                text = actionLabel,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = contentColor,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .padding(horizontal = spacing.md, vertical = spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = contentColor,
+                        modifier = Modifier.size(18.dp),
+                    )
                     Text(
-                        text = actionLabel,
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        text = text,
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                         color = contentColor,
                         maxLines = 1,
-                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
+                    if (!actionLabel.isNullOrBlank()) {
+                        Text(
+                            text = actionLabel,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = contentColor,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
                 }
             }
             if (progressFraction != null) {
