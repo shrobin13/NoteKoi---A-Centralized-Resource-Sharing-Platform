@@ -10,6 +10,8 @@ export const courseListQuerySchema = z.object({
   status: z.enum(["active", "all"]).default("active"),
   search: z.string().trim().min(1).max(120).optional(),
   semester: z.coerce.number().int().min(1).max(12).optional(),
+  page: z.coerce.number().int().positive().optional(),
+  pageSize: z.coerce.number().int().positive().max(100).optional(),
 });
 
 const courseName = z.string().trim().min(2, "Name must be at least 2 characters").max(160, "Name is too long");

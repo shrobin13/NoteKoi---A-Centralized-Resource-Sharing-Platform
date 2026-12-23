@@ -29,6 +29,7 @@ import {
   moderatesResource,
   type Viewer,
 } from "../../lib/visibility.js";
+import { buildPageMeta, resolvePageSkip, type PagedItems } from "../../utils/pagination.js";
 import { AppError } from "../../utils/AppError.js";
 import { findModeratable } from "../moderation/moderation.service.js";
 import { notifyUsers } from "../notification/notification.service.js";
@@ -1854,9 +1855,12 @@ export const listBrowseCourses = async (query: BrowseCoursesQuery) => {
   }));
 };
 
-export const listBrowseFiles = async (viewer: Viewer, query: BrowseFilesQuery): Promise<ResourceListItem[]> => {
+export const listBrowseFiles = async (
+  viewer: Viewer,
+  query: BrowseFilesQuery,
+): Promise<ResourceListItem[] | PagedItems<ResourceListItem>> => {
   const semester = await prisma.semester.findFirst({ where: { name: query.semester }, select: { id: true } });
-  if (!semester) return [];
+  if (!semester) return query.page ? { items: [], meta: buildPageMeta(query.page, query.pageSize ?? 20, 0) } : [];
   const entry = await prisma.semesterCourse.findFirst({
     where: { semesterId: semester.id, courseId: query.courseId, course: { departmentId: query.departmentId } },
     select: {
@@ -1867,7 +1871,7 @@ export const listBrowseFiles = async (viewer: Viewer, query: BrowseFilesQuery): 
       },
     },
   });
-  if (!entry) return [];
+  if (!entry) return query.page ? { items: [], meta: buildPageMeta(query.page, query.pageSize ?? 20, 0) } : [];
   const filters: Prisma.ResourceWhereInput[] = [
     buildVisibilityWhere(viewer),
     { collegeId: query.collegeId, departmentId: query.departmentId, semesterCourseId: entry.id },
@@ -1884,9 +1888,24 @@ export const listBrowseFiles = async (viewer: Viewer, query: BrowseFilesQuery): 
       category: { is: { name: query.categoryName, collegeId: query.collegeId } },
     });
   }
+  const where: Prisma.ResourceWhereInput = { AND: filters };
+  if (query.page) {
+    const pageSize = query.pageSize ?? 20;
+    const [total, rows] = await prisma.$transaction([
+      prisma.resource.count({ where }),
+      prisma.resource.findMany({
+        where,
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        skip: resolvePageSkip(query.page, pageSize),
+        take: pageSize,
+        select: listSelect,
+      }),
+    ]);
+    return { items: rows.map(toListItem), meta: buildPageMeta(query.page, pageSize, total) };
+  }
   const rows = await prisma.resource.findMany({
-    where: { AND: filters },
-    orderBy: { createdAt: "desc" },
+    where,
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     select: listSelect,
   });
   return rows.map(toListItem);
@@ -1952,11 +1971,11 @@ const toOwnListItem = (row: Prisma.ResourceGetPayload<{ select: typeof ownListSe
   rejectionReason: row.versions[0]?.rejectionReason ?? null,
 });
 
-const orderByOf = (sort: ListResourcesQuery["sort"]): Prisma.ResourceOrderByWithRelationInput => {
-  if (sort === "oldest") return { createdAt: "asc" };
-  if (sort === "title") return { title: "asc" };
+const orderByOf = (sort: ListResourcesQuery["sort"]): Prisma.ResourceOrderByWithRelationInput[] => {
+  if (sort === "oldest") return [{ createdAt: "asc" }, { id: "asc" }];
+  if (sort === "title") return [{ title: "asc" }, { id: "asc" }];
 
-  return { createdAt: "desc" };
+  return [{ createdAt: "desc" }, { id: "desc" }];
 };
 
 const paginate = async (

@@ -25,6 +25,8 @@ export interface DepartmentListQuery {
   status: "active" | "all";
   search?: string;
   collegeId?: string;
+  page?: number;
+  pageSize?: number;
 }
 
 export interface SessionSummary {

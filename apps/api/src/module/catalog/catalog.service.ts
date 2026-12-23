@@ -1,6 +1,7 @@
-import { isClassRepresentative, isPlatformAdmin, type AuthUser } from "../../lib/authz.js";
+import { collegeIdOf, isClassRepresentative, isPlatformAdmin, type AuthUser } from "../../lib/authz.js";
 import { prisma } from "../../lib/prisma.js";
 import { writeAuditLog } from "../../lib/audit.js";
+import { buildVisibilityWhere, viewerFromAuth } from "../../lib/visibility.js";
 import { AppError } from "../../utils/AppError.js";
 import type {
   CatalogQuery,
@@ -70,10 +71,19 @@ export const listCatalog = async (auth: AuthUser, query: CatalogQuery) => {
   const department = await prisma.department.findUnique({ where: { id: query.departmentId }, select: { id: true } });
   if (!department) throw AppError.badRequest("Choose a valid department", "INVALID_DEPARTMENT");
 
-  const collegeId = auth.profile?.collegeId ?? null;
+  const collegeId = collegeIdOf(auth);
+  const admin = isPlatformAdmin(auth.roles);
+  const visibilityWhere = buildVisibilityWhere(viewerFromAuth(auth));
+  // Platform Admin catalog-admin.tsx uses entry.fileCount > 0 as the Remove button guard matching removeCatalogEntry.
+  const resourceCountWhere = admin ? { state: { not: "DELETED" as const } } : visibilityWhere;
+  // CRs use category.fileCount > 0 as the Remove category guard matching deleteCategory.
+  const categoryCountWhere = isClassRepresentative(auth.roles) && collegeId
+    ? { collegeId, state: { not: "DELETED" as const } }
+    : visibilityWhere;
+
   const entries = await prisma.semesterCourse.findMany({
     where: { semesterId: query.semesterId, course: { departmentId: query.departmentId, isActive: true } },
-    orderBy: { course: { name: "asc" } },
+    orderBy: [{ course: { name: "asc" } }, { id: "asc" }],
     include: {
       course: { select: { id: true, name: true, departmentId: true } },
       teacherLinks: {
@@ -82,10 +92,10 @@ export const listCatalog = async (auth: AuthUser, query: CatalogQuery) => {
       },
       categories: {
         where: collegeId ? { collegeId } : { id: { in: [] } },
-        orderBy: { name: "asc" },
-        include: { _count: { select: { resources: { where: { state: { not: "DELETED" } } } } } },
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+        include: { _count: { select: { resources: { where: categoryCountWhere } } } },
       },
-      _count: { select: { resources: { where: { state: { not: "DELETED" } } } } },
+      _count: { select: { resources: { where: resourceCountWhere } } },
     },
   });
 

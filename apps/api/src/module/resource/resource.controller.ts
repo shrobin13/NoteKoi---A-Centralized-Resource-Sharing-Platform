@@ -223,8 +223,12 @@ export const listBrowseCourses: RequestHandler = async (_req, res) => {
 
 export const listBrowseFiles: RequestHandler = async (req, res) => {
   const { query } = getValidated<never, BrowseFilesQuery>(res);
-  const files = await resourceService.listBrowseFiles(viewerFromAuth(req.auth), query);
-  sendResponse(res, { message: "Browse files loaded", data: files });
+  const result = await resourceService.listBrowseFiles(viewerFromAuth(req.auth), query);
+  if (Array.isArray(result)) {
+    sendResponse(res, { message: "Browse files loaded", data: result });
+  } else {
+    sendResponse(res, { message: "Browse files loaded", data: result.items, meta: { ...result.meta } });
+  }
 };
 
 /** GET /api/v1/resources/mine — the uploader's own rows, any state (S3-F2). */

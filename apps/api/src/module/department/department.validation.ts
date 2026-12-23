@@ -10,6 +10,8 @@ export const departmentListQuerySchema = z.object({
   status: z.enum(["active", "all"]).default("active"),
   search: z.string().trim().min(1).max(120).optional(),
   collegeId: z.uuid("Select a valid college").optional(),
+  page: z.coerce.number().int().positive().optional(),
+  pageSize: z.coerce.number().int().positive().max(100).optional(),
 });
 
 export const createDepartmentSchema = z.object({

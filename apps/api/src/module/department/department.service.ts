@@ -1,6 +1,7 @@
 import { isPlatformAdmin, type AuthUser } from "../../lib/authz.js";
 import { writeAuditLog } from "../../lib/audit.js";
 import { prisma } from "../../lib/prisma.js";
+import { buildPageMeta, resolvePageSkip, type PagedItems } from "../../utils/pagination.js";
 import { AppError } from "../../utils/AppError.js";
 import type {
   DepartmentDetailResponse,
@@ -44,20 +45,41 @@ const toView = (row: DepartmentRow): DepartmentView => ({
  * Public: active departments (optionally the ones a college adopted).
  * `?status=all` is the Platform Admin directory (A.4).
  */
-export const listDepartments = async (query: DepartmentListQuery, auth?: AuthUser): Promise<DepartmentView[]> => {
+export const listDepartments = async (
+  query: DepartmentListQuery,
+  auth?: AuthUser,
+): Promise<DepartmentView[] | PagedItems<DepartmentView>> => {
   if (query.status === "all" && !(auth && isPlatformAdmin(auth.roles))) {
     throw AppError.forbidden("Only a Platform Admin can include deactivated departments", "FORBIDDEN_ROLE");
   }
 
+  const where = {
+    ...(query.status === "active" ? { isActive: true } : {}),
+    ...(query.search ? { name: { contains: query.search, mode: "insensitive" as const } } : {}),
+    ...(query.collegeId
+      ? { colleges: { some: { collegeId: query.collegeId, college: { isActive: true } } } }
+      : {}),
+  };
+
+  if (query.page) {
+    const pageSize = query.pageSize ?? 50;
+    const [total, departments] = await prisma.$transaction([
+      prisma.department.count({ where }),
+      prisma.department.findMany({
+        where,
+        skip: resolvePageSkip(query.page, pageSize),
+        take: pageSize,
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+        select: departmentSelect,
+      }),
+    ]);
+
+    return { items: departments.map(toView), meta: buildPageMeta(query.page, pageSize, total) };
+  }
+
   const departments = await prisma.department.findMany({
-    where: {
-      ...(query.status === "active" ? { isActive: true } : {}),
-      ...(query.search ? { name: { contains: query.search, mode: "insensitive" as const } } : {}),
-      ...(query.collegeId
-        ? { colleges: { some: { collegeId: query.collegeId, college: { isActive: true } } } }
-        : {}),
-    },
-    orderBy: { name: "asc" },
+    where,
+    orderBy: [{ name: "asc" }, { id: "asc" }],
     select: departmentSelect,
   });
 

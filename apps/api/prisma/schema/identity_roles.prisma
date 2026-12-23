@@ -74,6 +74,8 @@ model StudentProfile {
   @@unique([collegeId, regNo], name: "unique_student_reg_no_per_college")
   @@index([departmentId, sessionId], name: "idx_student_department_session")
   @@index([verificationStatus], name: "idx_student_verification_status")
+  @@index([collegeId, verificationStatus], name: "idx_student_college_verification_status")
+  @@index([collegeId, departmentId, sessionId, verificationStatus], name: "idx_student_scope_verification_status")
   @@map("student_profiles")
 }
 

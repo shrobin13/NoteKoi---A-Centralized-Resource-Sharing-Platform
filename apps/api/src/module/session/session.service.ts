@@ -79,7 +79,7 @@ export const listSessions = async (query: SessionListQuery, auth?: AuthUser): Pr
         where,
         skip,
         take: pageSize,
-        orderBy: [{ startDate: "desc" }, { name: "asc" }],
+        orderBy: [{ startDate: "desc" }, { name: "asc" }, { id: "asc" }],
         select: sessionSelect,
       }),
       prisma.session.count({ where }),
@@ -93,7 +93,7 @@ export const listSessions = async (query: SessionListQuery, auth?: AuthUser): Pr
 
   const sessions = await prisma.session.findMany({
     where,
-    orderBy: [{ startDate: "desc" }, { name: "asc" }],
+    orderBy: [{ startDate: "desc" }, { name: "asc" }, { id: "asc" }],
     select: sessionSelect,
   });
 

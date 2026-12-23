@@ -1,6 +1,7 @@
 import { prisma } from "../../lib/prisma.js";
 import { writeAuditLog } from "../../lib/audit.js";
 import { isPlatformAdmin, type AuthUser } from "../../lib/authz.js";
+import { buildPageMeta, resolvePageSkip, type PageMeta } from "../../utils/pagination.js";
 import { AppError } from "../../utils/AppError.js";
 import { buildMe } from "../auth/auth.service.js";
 import type { EntityRef, MeResponse } from "../auth/auth.interface.js";
@@ -354,32 +355,42 @@ export const resubmitProfile = async (
 export const listStudentVerifications = async (
   auth: AuthUser,
   query: VerificationListQueryInput,
-): Promise<StudentVerificationItem[]> => {
-  const rows = await prisma.studentProfile.findMany({
-    where: { verificationStatus: query.status, ...studentScopeWhere(auth, query) },
-    orderBy: { createdAt: "asc" },
-    take: query.limit,
-    select: {
-      id: true,
-      userId: true,
-      regNo: true,
-      verificationStatus: true,
-      rejectedReason: true,
-      createdAt: true,
-      user: { select: { name: true, email: true, emailVerifiedAt: true } },
-      college: { select: { id: true, name: true } },
-      department: { select: { id: true, name: true } },
-      session: { select: { id: true, name: true } },
-    },
-  });
+): Promise<{ items: StudentVerificationItem[]; meta: { total: number } | PageMeta }> => {
+  const where = { verificationStatus: query.status, ...studentScopeWhere(auth, query) };
+  const pageSize = query.pageSize ?? query.limit;
+  const skip = query.page ? resolvePageSkip(query.page, pageSize) : undefined;
+  const [total, rows] = await prisma.$transaction([
+    prisma.studentProfile.count({ where }),
+    prisma.studentProfile.findMany({
+      where,
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      ...(skip !== undefined ? { skip } : {}),
+      take: pageSize,
+      select: {
+        id: true,
+        userId: true,
+        regNo: true,
+        verificationStatus: true,
+        rejectedReason: true,
+        createdAt: true,
+        user: { select: { name: true, email: true, emailVerifiedAt: true } },
+        college: { select: { id: true, name: true } },
+        department: { select: { id: true, name: true } },
+        session: { select: { id: true, name: true } },
+      },
+    }),
+  ]);
 
-  return rows.map(toStudentItem);
+  return {
+    items: rows.map(toStudentItem),
+    meta: query.page ? buildPageMeta(query.page, pageSize, total) : { total },
+  };
 };
 
 export const listBatchStudents = async (
   auth: AuthUser,
   query: BatchStudentsQueryInput,
-): Promise<BatchStudentItem[]> => {
+): Promise<{ items: BatchStudentItem[]; meta: { total: number } | PageMeta }> => {
   const profile = auth.profile;
 
   if (auth.type !== "STUDENT" || profile?.kind !== "student") {
@@ -393,54 +404,64 @@ export const listBatchStudents = async (
       scope.sessionId === profile.sessionId,
   );
   const search = query.q?.trim();
-  const rows = await prisma.studentProfile.findMany({
-    where: {
-      collegeId: profile.collegeId,
-      departmentId: profile.departmentId,
-      sessionId: profile.sessionId,
-      verificationStatus: "ACTIVE",
-      ...(search
-        ? {
-            user: {
-              OR: [
-                { name: { contains: search, mode: "insensitive" as const } },
-                ...(isCr ? [{ studentProfile: { regNo: { contains: search, mode: "insensitive" as const } } }] : []),
-              ],
+  const where = {
+    collegeId: profile.collegeId,
+    departmentId: profile.departmentId,
+    sessionId: profile.sessionId,
+    verificationStatus: "ACTIVE" as const,
+    ...(search
+      ? {
+          user: {
+            OR: [
+              { name: { contains: search, mode: "insensitive" as const } },
+              ...(isCr ? [{ studentProfile: { regNo: { contains: search, mode: "insensitive" as const } } }] : []),
+            ],
+          },
+        }
+      : {}),
+  };
+  const pageSize = query.pageSize ?? query.limit;
+  const skip = query.page ? resolvePageSkip(query.page, pageSize) : undefined;
+  const [total, rows] = await prisma.$transaction([
+    prisma.studentProfile.count({ where }),
+    prisma.studentProfile.findMany({
+      where,
+      orderBy: [{ user: { name: "asc" } }, { id: "asc" }],
+      ...(skip !== undefined ? { skip } : {}),
+      take: pageSize,
+      select: {
+        id: true,
+        regNo: true,
+        department: { select: { id: true, name: true } },
+        session: { select: { id: true, name: true } },
+        user: {
+          select: {
+            name: true,
+            roles: {
+              where: { ...activeNow(), role: { in: ["CR", "CO_CR"] } },
+              select: { role: true },
             },
-          }
-        : {}),
-    },
-    orderBy: { user: { name: "asc" } },
-    take: query.limit,
-    select: {
-      id: true,
-      regNo: true,
-      department: { select: { id: true, name: true } },
-      session: { select: { id: true, name: true } },
-      user: {
-        select: {
-          name: true,
-          roles: {
-            where: { ...activeNow(), role: { in: ["CR", "CO_CR"] } },
-            select: { role: true },
           },
         },
       },
-    },
-  });
+    }),
+  ]);
 
-  return rows.map((row) => {
-    const role = row.user.roles[0]?.role;
+  return {
+    items: rows.map((row) => {
+      const role = row.user.roles[0]?.role;
 
-    return {
-      profileId: row.id,
-      name: row.user.name,
-      ...(isCr ? { regNo: row.regNo } : {}),
-      department: row.department,
-      session: row.session,
-      role: role === "CR" || role === "CO_CR" ? role : "STUDENT",
-    };
-  });
+      return {
+        profileId: row.id,
+        name: row.user.name,
+        ...(isCr ? { regNo: row.regNo } : {}),
+        department: row.department,
+        session: row.session,
+        role: role === "CR" || role === "CO_CR" ? role : "STUDENT",
+      };
+    }),
+    meta: query.page ? buildPageMeta(query.page, pageSize, total) : { total },
+  };
 };
 
 interface StudentProfileScope {
@@ -642,24 +663,34 @@ const teacherScopeWhere = (auth: AuthUser, query: VerificationListQueryInput) =>
 export const listTeacherVerifications = async (
   auth: AuthUser,
   query: VerificationListQueryInput,
-): Promise<TeacherVerificationItem[]> => {
-  const rows = await prisma.teacherProfile.findMany({
-    where: { verificationStatus: query.status, ...teacherScopeWhere(auth, query) },
-    orderBy: { createdAt: "asc" },
-    take: query.limit,
-    select: {
-      id: true,
-      userId: true,
-      verificationStatus: true,
-      rejectedReason: true,
-      createdAt: true,
-      user: { select: { name: true, email: true, emailVerifiedAt: true } },
-      college: { select: { id: true, name: true } },
-      teacherDepartments: { select: { department: { select: { id: true, name: true } } } },
-    },
-  });
+): Promise<{ items: TeacherVerificationItem[]; meta: { total: number } | PageMeta }> => {
+  const where = { verificationStatus: query.status, ...teacherScopeWhere(auth, query) };
+  const pageSize = query.pageSize ?? query.limit;
+  const skip = query.page ? resolvePageSkip(query.page, pageSize) : undefined;
+  const [total, rows] = await prisma.$transaction([
+    prisma.teacherProfile.count({ where }),
+    prisma.teacherProfile.findMany({
+      where,
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      ...(skip !== undefined ? { skip } : {}),
+      take: pageSize,
+      select: {
+        id: true,
+        userId: true,
+        verificationStatus: true,
+        rejectedReason: true,
+        createdAt: true,
+        user: { select: { name: true, email: true, emailVerifiedAt: true } },
+        college: { select: { id: true, name: true } },
+        teacherDepartments: { select: { department: { select: { id: true, name: true } } } },
+      },
+    }),
+  ]);
 
-  return rows.map(toTeacherItem);
+  return {
+    items: rows.map(toTeacherItem),
+    meta: query.page ? buildPageMeta(query.page, pageSize, total) : { total },
+  };
 };
 
 interface TeacherProfileScope {
@@ -977,120 +1008,151 @@ const collegeFilterFor = (auth: AuthUser, query: { collegeId?: string }) => {
 export const listStudents = async (
   auth: AuthUser,
   query: PeopleListQueryInput,
-): Promise<StudentDirectoryItem[]> => {
+): Promise<{ items: StudentDirectoryItem[]; meta: { total: number } | PageMeta }> => {
   const search = query.q?.trim();
+  const where = {
+    verificationStatus: "ACTIVE" as const,
+    ...collegeFilterFor(auth, query),
+    ...(query.departmentId ? { departmentId: query.departmentId } : {}),
+    ...(query.sessionId ? { sessionId: query.sessionId } : {}),
+    ...(search
+      ? {
+          AND: [
+            {
+              OR: [
+                { regNo: { contains: search, mode: "insensitive" as const } },
+                { user: { name: { contains: search, mode: "insensitive" as const } } },
+                { user: { email: { contains: search, mode: "insensitive" as const } } },
+              ],
+            },
+          ],
+        }
+      : {}),
+  };
+  const pageSize = query.pageSize ?? query.limit;
+  const skip = query.page ? resolvePageSkip(query.page, pageSize) : undefined;
+  const [total, rows] = await prisma.$transaction([
+    prisma.studentProfile.count({ where }),
+    prisma.studentProfile.findMany({
+      where,
+      orderBy: [{ collegeId: "asc" }, { regNo: "asc" }, { id: "asc" }],
+      ...(skip !== undefined ? { skip } : {}),
+      take: pageSize,
+      select: {
+        id: true,
+        userId: true,
+        regNo: true,
+        includeOtherColleges: true,
+        college: { select: { id: true, name: true } },
+        department: { select: { id: true, name: true } },
+        session: { select: { id: true, name: true } },
+        user: { select: { name: true, email: true, roles: roleSummarySelect() } },
+      },
+    }),
+  ]);
 
-  const rows = await prisma.studentProfile.findMany({
-    where: {
-      verificationStatus: "ACTIVE",
-      ...collegeFilterFor(auth, query),
-      ...(query.departmentId ? { departmentId: query.departmentId } : {}),
-      ...(query.sessionId ? { sessionId: query.sessionId } : {}),
-      ...(search
-        ? {
-            AND: [
-              {
-                OR: [
-                  { regNo: { contains: search, mode: "insensitive" as const } },
-                  { user: { name: { contains: search, mode: "insensitive" as const } } },
-                  { user: { email: { contains: search, mode: "insensitive" as const } } },
-                ],
-              },
-            ],
-          }
-        : {}),
-    },
-    orderBy: [{ collegeId: "asc" }, { regNo: "asc" }],
-    take: query.limit,
-    select: {
-      id: true,
-      userId: true,
-      regNo: true,
-      includeOtherColleges: true,
-      college: { select: { id: true, name: true } },
-      department: { select: { id: true, name: true } },
-      session: { select: { id: true, name: true } },
-      user: { select: { name: true, email: true, roles: roleSummarySelect() } },
-    },
-  });
-
-  return rows.map((row) => ({
-    profileId: row.id,
-    userId: row.userId,
-    name: row.user.name,
-    email: row.user.email,
-    regNo: row.regNo,
-    includeOtherColleges: row.includeOtherColleges,
-    college: row.college,
-    department: row.department,
-    session: row.session,
-    roles: row.user.roles.map(toRoleSummary),
-  }));
+  return {
+    items: rows.map((row) => ({
+      profileId: row.id,
+      userId: row.userId,
+      name: row.user.name,
+      email: row.user.email,
+      regNo: row.regNo,
+      includeOtherColleges: row.includeOtherColleges,
+      college: row.college,
+      department: row.department,
+      session: row.session,
+      roles: row.user.roles.map(toRoleSummary),
+    })),
+    meta: query.page ? buildPageMeta(query.page, pageSize, total) : { total },
+  };
 };
 
 /** S2-B6 — `GET /users/teachers`: verified teachers (Sub Admin pickers). */
 export const listTeachers = async (
   auth: AuthUser,
   query: PeopleListQueryInput,
-): Promise<TeacherDirectoryItem[]> => {
+): Promise<{ items: TeacherDirectoryItem[]; meta: { total: number } | PageMeta }> => {
   const search = query.q?.trim();
+  const where = {
+    verificationStatus: "ACTIVE" as const,
+    ...collegeFilterFor(auth, query),
+    ...(query.departmentId ? { teacherDepartments: { some: { departmentId: query.departmentId } } } : {}),
+    ...(search
+      ? {
+          AND: [
+            {
+              OR: [
+                { user: { name: { contains: search, mode: "insensitive" as const } } },
+                { user: { email: { contains: search, mode: "insensitive" as const } } },
+              ],
+            },
+          ],
+        }
+      : {}),
+  };
+  const pageSize = query.pageSize ?? query.limit;
+  const skip = query.page ? resolvePageSkip(query.page, pageSize) : undefined;
+  const [total, rows] = await prisma.$transaction([
+    prisma.teacherProfile.count({ where }),
+    prisma.teacherProfile.findMany({
+      where,
+      orderBy: [{ collegeId: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+      ...(skip !== undefined ? { skip } : {}),
+      take: pageSize,
+      select: {
+        id: true,
+        userId: true,
+        college: { select: { id: true, name: true } },
+        teacherDepartments: { select: { department: { select: { id: true, name: true } } } },
+        user: { select: { name: true, email: true, roles: roleSummarySelect() } },
+      },
+    }),
+  ]);
 
-  const rows = await prisma.teacherProfile.findMany({
-    where: {
-      verificationStatus: "ACTIVE",
-      ...collegeFilterFor(auth, query),
-      ...(query.departmentId ? { teacherDepartments: { some: { departmentId: query.departmentId } } } : {}),
-      ...(search
-        ? {
-            AND: [
-              {
-                OR: [
-                  { user: { name: { contains: search, mode: "insensitive" as const } } },
-                  { user: { email: { contains: search, mode: "insensitive" as const } } },
-                ],
-              },
-            ],
-          }
-        : {}),
-    },
-    orderBy: [{ collegeId: "asc" }, { createdAt: "asc" }],
-    take: query.limit,
-    select: {
-      id: true,
-      userId: true,
-      college: { select: { id: true, name: true } },
-      teacherDepartments: { select: { department: { select: { id: true, name: true } } } },
-      user: { select: { name: true, email: true, roles: roleSummarySelect() } },
-    },
-  });
-
-  return rows.map((row) => ({
-    profileId: row.id,
-    userId: row.userId,
-    name: row.user.name,
-    email: row.user.email,
-    college: row.college,
-    departments: row.teacherDepartments.map((link) => link.department),
-    roles: row.user.roles.map(toRoleSummary),
-  }));
+  return {
+    items: rows.map((row) => ({
+      profileId: row.id,
+      userId: row.userId,
+      name: row.user.name,
+      email: row.user.email,
+      college: row.college,
+      departments: row.teacherDepartments.map((link) => link.department),
+      roles: row.user.roles.map(toRoleSummary),
+    })),
+    meta: query.page ? buildPageMeta(query.page, pageSize, total) : { total },
+  };
 };
 
 /** S2-B6 — `GET /users/roles`: active role assignments in the caller's scope. */
-export const listRoles = async (auth: AuthUser, query: RoleListQueryInput): Promise<RoleAssignmentItem[]> => {
-  const rows = await prisma.userRole.findMany({
-    where: {
-      ...activeNow(),
-      ...collegeFilterFor(auth, query),
-      ...(query.role ? { role: query.role } : {}),
-      ...(query.departmentId ? { departmentId: query.departmentId } : {}),
-      ...(query.sessionId ? { sessionId: query.sessionId } : {}),
-    },
-    orderBy: [{ assignedAt: "desc" }],
-    take: query.limit,
-    select: roleAssignmentSelect,
-  });
+export const listRoles = async (
+  auth: AuthUser,
+  query: RoleListQueryInput,
+): Promise<{ items: RoleAssignmentItem[]; meta: { total: number } | PageMeta }> => {
+  const where = {
+    ...activeNow(),
+    ...collegeFilterFor(auth, query),
+    ...(query.role ? { role: query.role } : {}),
+    ...(query.departmentId ? { departmentId: query.departmentId } : {}),
+    ...(query.sessionId ? { sessionId: query.sessionId } : {}),
+  };
+  const pageSize = query.pageSize ?? query.limit;
+  const skip = query.page ? resolvePageSkip(query.page, pageSize) : undefined;
+  const [total, rows] = await prisma.$transaction([
+    prisma.userRole.count({ where }),
+    prisma.userRole.findMany({
+      where,
+      orderBy: [{ assignedAt: "desc" }, { id: "desc" }],
+      ...(skip !== undefined ? { skip } : {}),
+      take: pageSize,
+      select: roleAssignmentSelect,
+    }),
+  ]);
 
-  return rows.map(toRoleAssignment);
+  return {
+    items: rows.map(toRoleAssignment),
+    meta: query.page ? buildPageMeta(query.page, pageSize, total) : { total },
+  };
 };
 
 /**

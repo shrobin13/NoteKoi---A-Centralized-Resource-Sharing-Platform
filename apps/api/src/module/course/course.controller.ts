@@ -7,9 +7,13 @@ import type { CourseListQueryInput, CreateCourseInput, UpdateCourseInput } from 
 /** GET /api/v1/courses */
 export const listCourses: RequestHandler = async (req, res) => {
   const { query } = getValidated<unknown, CourseListQueryInput>(res);
-  const courses = await courseService.listCourses(query, req.auth);
+  const result = await courseService.listCourses(query, req.auth);
 
-  sendResponse(res, { message: "Courses", data: courses, meta: { total: courses.length } });
+  if (Array.isArray(result)) {
+    sendResponse(res, { message: "Courses", data: result, meta: { total: result.length } });
+  } else {
+    sendResponse(res, { message: "Courses", data: result.items, meta: { ...result.meta } });
+  }
 };
 
 /** GET /api/v1/courses/:id */

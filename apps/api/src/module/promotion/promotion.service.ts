@@ -131,7 +131,7 @@ export async function listPromotionRequests(auth: AuthUser, query: { status?: "P
       where,
       skip,
       take: pageSize,
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       include: {
         resource: {
           include: {

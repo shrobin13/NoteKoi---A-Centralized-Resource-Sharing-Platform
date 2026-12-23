@@ -98,6 +98,7 @@ describeWithDatabase("global semester and course catalog API", () => {
   let student: { userId: string; cookie: string };
   let teacher: { userId: string; profileId: string; cookie: string };
   let teacherB: { userId: string; profileId: string; cookie: string };
+  let subAdminA: { userId: string; profileId: string; cookie: string };
 
   beforeAll(async () => {
     if (!process.env.TEST_DATABASE_URL) return;
@@ -157,6 +158,10 @@ describeWithDatabase("global semester and course catalog API", () => {
     ]);
     teacher = await signUpTeacher("A", collegeAId, cseId);
     teacherB = await signUpTeacher("B", collegeBId, cseId);
+    subAdminA = await signUpTeacher("SubAdminA", collegeAId, cseId);
+    await prisma.userRole.create({
+      data: { userId: subAdminA.userId, role: "SUB_ADMIN", scope: "COLLEGE", collegeId: collegeAId },
+    });
   });
 
   it("returns the eight fixed semesters and limits semester edits to Platform Admin", async () => {
@@ -263,6 +268,9 @@ describeWithDatabase("global semester and course catalog API", () => {
     const blocked = await api().delete(`/api/v1/catalog/${entryId}/categories/${categoryId}`).set("Cookie", crA.cookie);
     expect(blocked.status).toBe(409);
     expect(blocked.body.message).toBe("Only an empty category can be removed. Delete its files first.");
+    // Server-side enforcement: Sub-Admin and Platform Admin cannot delete a CR category with files either
+    expect((await api().delete(`/api/v1/catalog/${entryId}/categories/${categoryId}`).set("Cookie", subAdminA.cookie)).status).toBe(403);
+    expect((await api().delete(`/api/v1/catalog/${entryId}/categories/${categoryId}`).set("Cookie", admin.cookie)).status).toBe(403);
     expect((await api().patch(`/api/v1/catalog/${entryId}/categories/${categoryId}`).set("Cookie", crA.cookie).send({ name: "Class notes" })).status).toBe(200);
     await prisma.resource.update({ where: { id: file.id }, data: { state: "DELETED" } });
     expect((await api().delete(`/api/v1/catalog/${entryId}/categories/${categoryId}`).set("Cookie", crA.cookie)).status).toBe(200);
@@ -282,10 +290,106 @@ describeWithDatabase("global semester and course catalog API", () => {
     const blocked = await api().delete(`/api/v1/catalog/${entry.id}`).set("Cookie", admin.cookie);
     expect(blocked.status).toBe(409);
     expect(blocked.body.message).toBe("Empty this course first (delete its files)");
+    // Server-side enforcement: CR and Sub-Admin cannot delete a catalog entry with files either
+    expect((await api().delete(`/api/v1/catalog/${entry.id}`).set("Cookie", crA.cookie)).status).toBe(403);
+    expect((await api().delete(`/api/v1/catalog/${entry.id}`).set("Cookie", subAdminA.cookie)).status).toBe(403);
     await prisma.resource.update({ where: { id: file.id }, data: { state: "DELETED" } });
     expect((await api().delete(`/api/v1/catalog/${entry.id}`).set("Cookie", admin.cookie)).status).toBe(200);
     expect(await prisma.course.findUnique({ where: { id: cseCourseId } })).not.toBeNull();
     expect(await prisma.semesterCourseTeacher.findUnique({ where: { id: link.id } })).toBeNull();
     expect(await prisma.category.findUnique({ where: { id: category.id } })).toBeNull();
+  });
+
+  it("scopes fileCount and teacherLinks per caller across two colleges without breaking admin delete guards", async () => {
+    const entry = await prisma.semesterCourse.upsert({
+      where: { unique_semester_course: { semesterId: semester4Id, courseId: cseCourseId } },
+      update: {},
+      create: { semesterId: semester4Id, courseId: cseCourseId },
+    });
+
+    const createApprovedResource = async (input: {
+      uploaderId: string;
+      uploaderType: "STUDENT" | "TEACHER";
+      collegeId: string;
+      audience: "COLLEGE" | "PLATFORM" | "PRIVATE";
+      state?: "APPROVED" | "PENDING" | "DELETED";
+      withSuperseded?: boolean;
+    }) => {
+      const resource = await prisma.resource.create({
+        data: {
+          uploaderId: input.uploaderId,
+          uploaderType: input.uploaderType,
+          collegeId: input.collegeId,
+          departmentId: cseId,
+          sessionId: input.uploaderType === "STUDENT" ? cseSessionId : null,
+          courseId: cseCourseId,
+          semesterCourseId: entry.id,
+          title: `Vis ${input.audience} ${input.state ?? "APPROVED"} ${runId}`,
+          resourceType: "NOTES",
+          audience: input.audience,
+          state: input.state ?? "APPROVED",
+        },
+      });
+      if (input.withSuperseded) {
+        await prisma.resourceVersion.create({
+          data: {
+            resourceId: resource.id,
+            versionNo: 1,
+            externalUrl: "https://example.com/old",
+            state: "SUPERSEDED",
+            uploadedById: input.uploaderId,
+          },
+        });
+      }
+      const current = await prisma.resourceVersion.create({
+        data: {
+          resourceId: resource.id,
+          versionNo: input.withSuperseded ? 2 : 1,
+          externalUrl: "https://example.com/current",
+          state: input.state === "PENDING" ? "PENDING" : "APPROVED",
+          uploadedById: input.uploaderId,
+        },
+      });
+      await prisma.resource.update({ where: { id: resource.id }, data: { currentVersionId: current.id } });
+      return resource;
+    };
+
+    const studentB = await signUpStudent("VisB", cseSessionId, cseId, collegeBId);
+    const created = await Promise.all([
+      createApprovedResource({ uploaderId: student.userId, uploaderType: "STUDENT", collegeId: collegeAId, audience: "COLLEGE", withSuperseded: true }),
+      createApprovedResource({ uploaderId: studentB.userId, uploaderType: "STUDENT", collegeId: collegeBId, audience: "COLLEGE" }),
+      createApprovedResource({ uploaderId: teacher.userId, uploaderType: "TEACHER", collegeId: collegeAId, audience: "PRIVATE" }),
+      createApprovedResource({ uploaderId: teacherB.userId, uploaderType: "TEACHER", collegeId: collegeBId, audience: "PRIVATE" }),
+      createApprovedResource({ uploaderId: student.userId, uploaderType: "STUDENT", collegeId: collegeAId, audience: "COLLEGE", state: "PENDING" }),
+      createApprovedResource({ uploaderId: student.userId, uploaderType: "STUDENT", collegeId: collegeAId, audience: "COLLEGE", state: "DELETED" }),
+      createApprovedResource({ uploaderId: teacher.userId, uploaderType: "TEACHER", collegeId: collegeAId, audience: "PLATFORM" }),
+    ]);
+
+    try {
+      const semA = await api().get(`/api/v1/semesters/${semester4Id}`).set("Cookie", student.cookie);
+      const semB = await api().get(`/api/v1/semesters/${semester4Id}`).set("Cookie", studentB.cookie);
+      const semTeacherA = await api().get(`/api/v1/semesters/${semester4Id}`).set("Cookie", teacher.cookie);
+      const catA = await api().get("/api/v1/catalog").set("Cookie", student.cookie).query({ semesterId: semester4Id, departmentId: cseId });
+      const catAdmin = await api().get("/api/v1/catalog").set("Cookie", admin.cookie).query({ semesterId: semester4Id, departmentId: cseId });
+
+      const findCourse = (res: { body: { data: { courses?: { id: string; fileCount: number }[] } } }) =>
+        res.body.data.courses?.find((c) => c.id === entry.id)?.fileCount;
+      const findCatalog = (res: { body: { data: { id: string; fileCount: number }[] } }) =>
+        res.body.data.find((c) => c.id === entry.id)?.fileCount;
+
+      // College A student sees own APPROVED COLLEGE (1, not 2 despite superseded v1) + PLATFORM (1) = 2
+      expect(findCourse(semA)).toBe(2);
+      expect(findCatalog(catA)).toBe(2);
+      // College B student sees own APPROVED COLLEGE (1) + PLATFORM (1) = 2
+      expect(findCourse(semB)).toBe(2);
+      // Teacher A sees own PRIVATE (1) + PLATFORM (1) = 2 (never Teacher B PRIVATE or College A/B student files)
+      expect(findCourse(semTeacherA)).toBe(2);
+      // Platform Admin keeps non-deleted total (6) in /catalog so Remove guard matches backend delete check
+      expect(findCatalog(catAdmin)).toBe(6);
+    } finally {
+      await prisma.resource.updateMany({ where: { id: { in: created.map((r) => r.id) } }, data: { currentVersionId: null } });
+      await prisma.resourceVersion.deleteMany({ where: { resourceId: { in: created.map((r) => r.id) } } });
+      await prisma.resource.deleteMany({ where: { id: { in: created.map((r) => r.id) } } });
+    }
   });
 });
