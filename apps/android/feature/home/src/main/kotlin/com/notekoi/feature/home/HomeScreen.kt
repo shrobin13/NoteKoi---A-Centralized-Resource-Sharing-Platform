@@ -21,16 +21,13 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.FactCheck
-import androidx.compose.material.icons.outlined.AccountBalance
+import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.AutoStories
-import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.CloudUpload
-import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.HourglassTop
-import androidx.compose.material.icons.outlined.LaptopMac
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.SyncProblem
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -145,11 +142,6 @@ data class HomeCourseItem(
     val rawCourse: SemesterCourseItem? = null,
 )
 
-data class HomeActivityItem(
-    val title: String,
-    val meta: String,
-)
-
 data class HomeUiState(
     val isLoading: Boolean = false,
     val isRefreshing: Boolean = false,
@@ -157,13 +149,6 @@ data class HomeUiState(
     val semesterName: String = "This semester",
     val courses: List<HomeCourseItem> = emptyList(),
     val coursesState: NoteKoiSectionState<List<HomeCourseItem>> = NoteKoiSectionState.Loading,
-    val activities: List<HomeActivityItem> = emptyList(),
-    val crPendingUploadsCount: Int = 0,
-    val crPendingStudentsCount: Int = 0,
-    val subAdminPendingTeachersCount: Int = 0,
-    val subAdminPendingReportsCount: Int = 0,
-    val subAdminPendingDeletionsCount: Int = 0,
-    val isSystemHealthy: Boolean? = null,
     /** Set only when a network request fails; cleared automatically after a successful call. */
     val hasNetworkFailure: Boolean = false,
 )
@@ -195,87 +180,69 @@ sealed interface HomeSection {
         override val key: String = "status_verification_pending"
     }
 
-    data class StudentHeroHeader(
+    data class HeroHeader(
         val greeting: String,
         val subtitle: String,
-        val semesterName: String,
-        val courseCount: Int?,
+        val isAdminTone: Boolean,
+        val primaryTabLabel: String,
+        val primaryCount: Int?,
+        val primaryDescription: String,
         val savedOfflineCount: Int,
+        val showPrimaryCount: Boolean,
         val isCoursesLoading: Boolean,
         val coursesError: NoteKoiSectionState.Error?,
     ) : HomeSection {
-        override val key: String = "student_hero_header"
+        override val key: String = "hero_header"
     }
 
-    data class StudentContinueReading(
+    /** At most one compact urgent-count row on Home linking directly to Console. */
+    data class UrgentConsoleRow(
+        val pendingCount: Int,
+        val scopeLabel: String,
+    ) : HomeSection {
+        override val key: String = "urgent_console_row"
+    }
+
+    data class ContinueReading(
         val items: List<ReadingProgressEntity>,
     ) : HomeSection {
-        override val key: String = "student_continue_reading"
+        override val key: String = "continue_reading"
     }
 
-    data class StudentCoursesPreview(
+    data class CoursesPreview(
         val title: String,
         val state: NoteKoiSectionState<List<HomeCourseItem>>,
         val totalCount: Int,
         val hasMore: Boolean,
     ) : HomeSection {
-        override val key: String = "student_courses_preview"
+        override val key: String = "courses_preview"
     }
+}
 
-    // Preserved legacy sections for non-Student roles until their Step 6 rollout.
-    data class LegacyPlatformAdminCard(val isHealthy: Boolean?) : HomeSection {
-        override val key: String = "legacy_admin_card"
-    }
-
-    data class LegacySubAdminCard(
-        val pendingTeachers: Int,
-        val pendingReports: Int,
-        val pendingDeletions: Int,
-    ) : HomeSection {
-        override val key: String = "legacy_subadmin_card"
-    }
-
-    data class LegacyCrCard(
-        val pendingUploads: Int,
-        val pendingStudents: Int,
-    ) : HomeSection {
-        override val key: String = "legacy_cr_card"
-    }
-
-    data class LegacyContinueReading(
-        val isTeacher: Boolean,
-        val items: List<ReadingProgressEntity>,
-    ) : HomeSection {
-        override val key: String = "legacy_continue_reading"
-    }
-
-    data class LegacyActivityFeed(
-        val isPlatformAdmin: Boolean,
-        val isLoading: Boolean,
-        val activities: List<HomeActivityItem>,
-    ) : HomeSection {
-        override val key: String = "legacy_activity_feed"
-    }
-
-    data class LegacyCoursesList(
-        val isTeacher: Boolean,
-        val isOffline: Boolean,
-        val title: String,
-        val isLoading: Boolean,
-        val courses: List<HomeCourseItem>,
-    ) : HomeSection {
-        override val key: String = "legacy_courses_list"
-    }
+fun hasAuthorityRole(user: MeResponse?): Boolean {
+    if (user == null) return false
+    val roleTypes = user.roles.map { it.role }
+    return user.type == UserType.PLATFORM_ADMIN ||
+        UserRoleType.PLATFORM_ADMIN in roleTypes ||
+        UserRoleType.SUB_ADMIN in roleTypes ||
+        UserRoleType.CR in roleTypes ||
+        UserRoleType.CO_CR in roleTypes
 }
 
 fun isStudentOnlyUser(user: MeResponse?): Boolean {
     if (user == null) return false
-    val roleTypes = user.roles.map { it.role }
-    return user.type == UserType.STUDENT &&
-        UserRoleType.CR !in roleTypes &&
-        UserRoleType.CO_CR !in roleTypes &&
-        UserRoleType.SUB_ADMIN !in roleTypes &&
-        UserRoleType.PLATFORM_ADMIN !in roleTypes
+    return user.type == UserType.STUDENT && !hasAuthorityRole(user)
+}
+
+internal fun shouldLoadCoursesFor(user: MeResponse): Boolean {
+    val roles = user.roles.map { it.role }
+    val isPlatformAdmin = user.type == UserType.PLATFORM_ADMIN || UserRoleType.PLATFORM_ADMIN in roles
+    val isSubAdmin = UserRoleType.SUB_ADMIN in roles
+    val isTeacher = user.type == UserType.TEACHER
+    val isCr = UserRoleType.CR in roles || UserRoleType.CO_CR in roles
+    // Load linked courses for any Teacher (including Teacher + Sub-Admin),
+    // and semester courses for Students and CRs (not pure Platform Admin / non-teacher Sub-Admin).
+    return isTeacher || isCr || (!isPlatformAdmin && !isSubAdmin)
 }
 
 internal fun homeSectionsFor(
@@ -285,16 +252,18 @@ internal fun homeSectionsFor(
     savedOfflineCount: Int,
     failedUpload: FailedUploadBanner?,
     activeUploads: List<ActiveUploadBanner>,
+    urgentReviewCount: Int = 0,
 ): List<HomeSection> = buildList {
     val auth = session as? SessionState.Authenticated
     val user = auth?.user
     val roles = user?.roles?.map { it.role }.orEmpty()
     val isPlatformAdmin = user?.type == UserType.PLATFORM_ADMIN || UserRoleType.PLATFORM_ADMIN in roles
     val isSubAdmin = UserRoleType.SUB_ADMIN in roles
-    val isCr = UserRoleType.CR in roles || UserRoleType.CO_CR in roles
     val isTeacher = user?.type == UserType.TEACHER
-    val studentOnly = isStudentOnlyUser(user)
+    val isAuthority = hasAuthorityRole(user)
     val verificationStatus = user?.profile?.verificationStatus
+    val isActive = isPlatformAdmin || verificationStatus == null || verificationStatus == ProfileVerificationStatus.ACTIVE
+    val loadCourses = user != null && shouldLoadCoursesFor(user) && isActive
 
     // 1. Status section (active uploads, request-driven offline, failed upload, verification gate)
     activeUploads.forEach { add(HomeSection.ActiveUpload(it)) }
@@ -313,92 +282,93 @@ internal fun homeSectionsFor(
         add(HomeSection.VerificationPending(isTeacher = isTeacher))
     }
 
-    if (studentOnly) {
-        // Approved Student order: Status -> Header & Search (+ summary) -> Continue reading -> Courses (NO shortcut grid)
-        val firstName = user?.name?.trim()?.split(" ")?.firstOrNull().orEmpty()
-        val greeting = if (firstName.isNotBlank()) "Hi, $firstName" else "Welcome back"
-        val profile = user?.profile
-        val subtitle = listOfNotNull(
+    // 2. Unified Hero Header + overlapping GlassSurface summary card
+    val firstName = user?.name?.trim()?.split(" ")?.firstOrNull().orEmpty()
+    val greeting = if (firstName.isNotBlank()) "Hi, $firstName" else "Welcome back"
+    val profile = user?.profile
+    val subtitle = when {
+        isPlatformAdmin -> "Platform Admin · Global"
+        isSubAdmin && isTeacher -> listOfNotNull("Teacher · Sub Admin", profile?.college?.name).joinToString(" · ")
+        isSubAdmin -> listOfNotNull("Sub Admin", profile?.college?.name).joinToString(" · ")
+        isTeacher -> listOfNotNull("Teacher", profile?.college?.name).joinToString(" · ")
+        else -> listOfNotNull(
             profile?.department?.name?.takeIf { it.isNotBlank() },
             profile?.session?.name?.takeIf { it.isNotBlank() },
             profile?.college?.name?.takeIf { it.isNotBlank() },
         ).joinToString(" · ").ifBlank { "Your courses and saved notes" }
-
-        val readyCourses = (uiState.coursesState as? NoteKoiSectionState.Ready)?.data
-        add(
-            HomeSection.StudentHeroHeader(
-                greeting = greeting,
-                subtitle = subtitle,
-                semesterName = uiState.semesterName,
-                courseCount = readyCourses?.size,
-                savedOfflineCount = savedOfflineCount,
-                isCoursesLoading = uiState.coursesState is NoteKoiSectionState.Loading &&
-                    verificationStatus == ProfileVerificationStatus.ACTIVE,
-                coursesError = uiState.coursesState as? NoteKoiSectionState.Error,
-            ),
-        )
-
-        add(HomeSection.StudentContinueReading(items = recent))
-
-        if (verificationStatus == null || verificationStatus == ProfileVerificationStatus.ACTIVE) {
-            val previewState = when (val cs = uiState.coursesState) {
-                is NoteKoiSectionState.Ready -> NoteKoiSectionState.Ready(cs.data.take(STUDENT_COURSE_PREVIEW_LIMIT))
-                else -> cs
-            }
-            val totalCourses = readyCourses?.size ?: uiState.courses.size
-            add(
-                HomeSection.StudentCoursesPreview(
-                    title = uiState.semesterTitle,
-                    state = previewState,
-                    totalCount = totalCourses,
-                    hasMore = totalCourses > STUDENT_COURSE_PREVIEW_LIMIT,
-                ),
-            )
-        }
-        return@buildList
     }
 
-    // Legacy layout for CR / Teacher / Sub-Admin / Platform Admin until their Step 6 rollout.
-    if (!uiState.hasNetworkFailure && failedUpload == null &&
+    val readyCourses = (uiState.coursesState as? NoteKoiSectionState.Ready)?.data
+    val courseCount = readyCourses?.size
+    val primaryTabLabel = when {
+        isTeacher -> "My courses"
+        loadCourses -> uiState.semesterName
+        else -> "Library"
+    }
+    val primaryDescription = when {
+        isTeacher -> {
+            val count = courseCount ?: 0
+            if (count == 1) "linked course" else "linked courses"
+        }
+        loadCourses -> {
+            val count = courseCount ?: 0
+            val word = if (count == 1) "course" else "courses"
+            "$word in ${uiState.semesterName}"
+        }
+        else -> "Browse courses, notes, and slides"
+    }
+
+    add(
+        HomeSection.HeroHeader(
+            greeting = greeting,
+            subtitle = subtitle,
+            isAdminTone = isPlatformAdmin || isSubAdmin,
+            primaryTabLabel = primaryTabLabel,
+            primaryCount = courseCount,
+            primaryDescription = primaryDescription,
+            savedOfflineCount = savedOfflineCount,
+            showPrimaryCount = loadCourses,
+            isCoursesLoading = loadCourses && uiState.coursesState is NoteKoiSectionState.Loading,
+            coursesError = if (loadCourses) uiState.coursesState as? NoteKoiSectionState.Error else null,
+        ),
+    )
+
+    // 3. At most ONE urgent-count row linking directly to Console (queues & counts live ONLY in Console)
+    if (isAuthority && isActive && !uiState.hasNetworkFailure &&
+        failedUpload == null &&
         verificationStatus != ProfileVerificationStatus.REJECTED &&
         verificationStatus != ProfileVerificationStatus.PENDING_VERIFICATION
     ) {
-        when {
-            isPlatformAdmin -> add(HomeSection.LegacyPlatformAdminCard(uiState.isSystemHealthy))
-            isSubAdmin -> add(
-                HomeSection.LegacySubAdminCard(
-                    pendingTeachers = uiState.subAdminPendingTeachersCount,
-                    pendingReports = uiState.subAdminPendingReportsCount,
-                    pendingDeletions = uiState.subAdminPendingDeletionsCount,
-                ),
-            )
-            isCr -> add(
-                HomeSection.LegacyCrCard(
-                    pendingUploads = uiState.crPendingUploadsCount,
-                    pendingStudents = uiState.crPendingStudentsCount,
-                ),
-            )
+        val scopeLabel = when {
+            isPlatformAdmin -> "Platform Admin"
+            isSubAdmin -> "Sub Admin Console"
+            else -> "CR Controls"
         }
-    }
-
-    add(HomeSection.LegacyContinueReading(isTeacher = isTeacher, items = recent))
-
-    if (isPlatformAdmin || isSubAdmin) {
         add(
-            HomeSection.LegacyActivityFeed(
-                isPlatformAdmin = isPlatformAdmin,
-                isLoading = uiState.isLoading,
-                activities = uiState.activities,
+            HomeSection.UrgentConsoleRow(
+                pendingCount = urgentReviewCount.coerceAtLeast(0),
+                scopeLabel = scopeLabel,
             ),
         )
-    } else {
+    }
+
+    // 4. Continue reading
+    add(HomeSection.ContinueReading(items = recent))
+
+    // 5. Courses preview (for Students, CRs, and Teachers including Teacher + Sub-Admin)
+    if (loadCourses) {
+        val previewState = when (val cs = uiState.coursesState) {
+            is NoteKoiSectionState.Ready -> NoteKoiSectionState.Ready(cs.data.take(STUDENT_COURSE_PREVIEW_LIMIT))
+            else -> cs
+        }
+        val totalCourses = readyCourses?.size ?: uiState.courses.size
+        val sectionTitle = if (isTeacher) "My linked courses" else uiState.semesterTitle
         add(
-            HomeSection.LegacyCoursesList(
-                isTeacher = isTeacher,
-                isOffline = uiState.hasNetworkFailure,
-                title = if (isTeacher) "My linked courses" else uiState.semesterTitle,
-                isLoading = uiState.isLoading,
-                courses = uiState.courses,
+            HomeSection.CoursesPreview(
+                title = sectionTitle,
+                state = previewState,
+                totalCount = totalCourses,
+                hasMore = totalCourses > STUDENT_COURSE_PREVIEW_LIMIT,
             ),
         )
     }
@@ -472,16 +442,39 @@ class HomeViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
-    fun retryStudentCourses() {
+    fun retryCourses() {
         val currentSession = sessionManager.state.value as? SessionState.Authenticated ?: return
-        loadStudentCoursesIndependently(currentSession.user)
+        loadCoursesIndependently(currentSession.user)
     }
 
-    private fun loadStudentCoursesIndependently(user: MeResponse) {
-        val isActive = user.profile?.verificationStatus == ProfileVerificationStatus.ACTIVE
+    private fun loadCoursesIndependently(user: MeResponse) {
+        val roles = user.roles.map { it.role }
+        val isPlatformAdmin = user.type == UserType.PLATFORM_ADMIN || UserRoleType.PLATFORM_ADMIN in roles
+        val isTeacher = user.type == UserType.TEACHER
+        val isActive = isPlatformAdmin || user.profile?.verificationStatus == null ||
+            user.profile?.verificationStatus == ProfileVerificationStatus.ACTIVE
+
+        if (!shouldLoadCoursesFor(user)) {
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    isRefreshing = false,
+                    courses = emptyList(),
+                    coursesState = NoteKoiSectionState.Empty(
+                        title = "No courses pinned",
+                        message = "Browse all courses from Library.",
+                        actionLabel = "Library",
+                    ),
+                )
+            }
+            return
+        }
+
         if (!isActive) {
             _uiState.update {
                 it.copy(
+                    isLoading = false,
+                    isRefreshing = false,
                     courses = emptyList(),
                     coursesState = NoteKoiSectionState.Empty(
                         title = "Verification required",
@@ -495,13 +488,17 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(coursesState = NoteKoiSectionState.Loading) }
             val result = runCatching {
-                val semesters = api.listSemesters().data
-                val firstSem = semesters.firstOrNull()
-                if (firstSem != null) {
-                    val detail = api.getSemesterDetail(firstSem.id).data
-                    firstSem.name to detail.courses
+                if (isTeacher) {
+                    "My linked courses" to api.listTeacherCourses().data
                 } else {
-                    "This semester" to emptyList()
+                    val semesters = api.listSemesters().data
+                    val firstSem = semesters.firstOrNull()
+                    if (firstSem != null) {
+                        val detail = api.getSemesterDetail(firstSem.id).data
+                        firstSem.name to detail.courses
+                    } else {
+                        "This semester" to emptyList()
+                    }
                 }
             }
             result.onSuccess { (semesterName, rawCourses) ->
@@ -510,13 +507,17 @@ class HomeViewModel @Inject constructor(
                         id = c.id,
                         code = c.department ?: "COURSE",
                         name = c.displayName(),
-                        teacherOrDept = c.teacherNames.joinToString(", ")
-                            .ifBlank { c.departmentName ?: "Catalog course" },
+                        teacherOrDept = if (isTeacher) {
+                            c.semesterName ?: c.departmentName ?: "Linked course"
+                        } else {
+                            c.teacherNames.joinToString(", ")
+                                .ifBlank { c.departmentName ?: "Catalog course" }
+                        },
                         fileCount = c.fileCount,
                         rawCourse = c,
                     )
                 }
-                val title = if (semesterName.endsWith("courses", ignoreCase = true)) {
+                val title = if (isTeacher || semesterName.endsWith("courses", ignoreCase = true)) {
                     semesterName
                 } else {
                     "$semesterName courses"
@@ -532,7 +533,11 @@ class HomeViewModel @Inject constructor(
                         coursesState = if (mapped.isEmpty()) {
                             NoteKoiSectionState.Empty(
                                 title = "No courses yet",
-                                message = "Courses for $semesterName will appear here once added.",
+                                message = if (isTeacher) {
+                                    "Link the courses you teach from Library."
+                                } else {
+                                    "Courses for $semesterName will appear here once added."
+                                },
                                 actionLabel = "Library",
                             )
                         } else {
@@ -581,227 +586,7 @@ class HomeViewModel @Inject constructor(
             }
 
             val latestUser = (sessionManager.state.value as? SessionState.Authenticated)?.user ?: currentSession.user
-
-            if (isStudentOnlyUser(latestUser)) {
-                loadStudentCoursesIndependently(latestUser)
-                return@launch
-            }
-
-            val roles = latestUser.roles.map { it.role }
-            val isPlatformAdmin = latestUser.type == UserType.PLATFORM_ADMIN
-            val isSubAdmin = UserRoleType.SUB_ADMIN in roles
-            val isCr = UserRoleType.CR in roles || UserRoleType.CO_CR in roles
-            val isTeacher = latestUser.type == UserType.TEACHER
-            val isActive = isPlatformAdmin || latestUser.profile?.verificationStatus == ProfileVerificationStatus.ACTIVE
-            var anySuccess = false
-            var sawNetworkFailure = false
-
-            coroutineScope {
-                val crUploadsDeferred = if (isCr && isActive) {
-                    async {
-                        runCatching { api.listModerationQueue(pageSize = 1) }
-                            .onSuccess { anySuccess = true }
-                            .onFailure { if (it is IOException) sawNetworkFailure = true }
-                            .getOrNull()?.let { it.meta?.total ?: it.data.size } ?: 0
-                    }
-                } else null
-                val crStudentsDeferred = if (isCr && isActive) {
-                    async {
-                        runCatching { api.listPendingStudents(limit = 50) }
-                            .onSuccess { anySuccess = true }
-                            .onFailure { if (it is IOException) sawNetworkFailure = true }
-                            .getOrNull()?.let { it.meta?.total ?: it.data.size } ?: 0
-                    }
-                } else null
-
-                val subTeachersDeferred = if (isSubAdmin && isActive) {
-                    async {
-                        runCatching { api.listPendingTeachers() }
-                            .onSuccess { anySuccess = true }
-                            .onFailure { if (it is IOException) sawNetworkFailure = true }
-                            .getOrNull()
-                    }
-                } else null
-                val subReportsDeferred = if (isSubAdmin && isActive) {
-                    async {
-                        runCatching { api.listReports(pageSize = 1) }
-                            .onSuccess { anySuccess = true }
-                            .onFailure { if (it is IOException) sawNetworkFailure = true }
-                            .getOrNull()
-                    }
-                } else null
-                val subDeletionsDeferred = if (isSubAdmin && isActive) {
-                    async {
-                        runCatching { api.listDeletionRequests(pageSize = 1) }
-                            .onSuccess { anySuccess = true }
-                            .onFailure { if (it is IOException) sawNetworkFailure = true }
-                            .getOrNull()
-                    }
-                } else null
-                val subRolesDeferred: kotlinx.coroutines.Deferred<List<com.notekoi.core.network.RoleAssignmentItem>>? =
-                    if (isSubAdmin && isActive) {
-                        async {
-                            runCatching { api.listRoles().data }
-                                .onSuccess { anySuccess = true }
-                                .onFailure { if (it is IOException) sawNetworkFailure = true }
-                                .getOrDefault(emptyList())
-                        }
-                    } else null
-
-                val healthDeferred = if (isPlatformAdmin) {
-                    async {
-                        runCatching {
-                            val body = api.health().string()
-                            body.contains("OK", ignoreCase = true) || body.contains("true", ignoreCase = true)
-                        }
-                            .onSuccess { anySuccess = true }
-                            .onFailure { if (it is IOException) sawNetworkFailure = true }
-                            .getOrNull()
-                    }
-                } else null
-                val auditLogsDeferred: kotlinx.coroutines.Deferred<List<com.notekoi.core.network.AuditLogItem>>? =
-                    if (isPlatformAdmin) {
-                        async {
-                            runCatching { api.listAuditLogs(page = 1, pageSize = 5).data }
-                                .onSuccess { anySuccess = true }
-                                .onFailure { if (it is IOException) sawNetworkFailure = true }
-                                .getOrDefault(emptyList())
-                        }
-                    } else null
-
-                val teacherCoursesDeferred: kotlinx.coroutines.Deferred<List<SemesterCourseItem>>? =
-                    if (isTeacher && isActive && !isSubAdmin) {
-                        async {
-                            runCatching { api.listTeacherCourses().data }
-                                .onSuccess { anySuccess = true }
-                                .onFailure { if (it is IOException) sawNetworkFailure = true }
-                                .getOrDefault(emptyList())
-                        }
-                    } else null
-                val studentCoursesDeferred: kotlinx.coroutines.Deferred<Pair<String, List<SemesterCourseItem>>>? =
-                    if (!isTeacher && !isSubAdmin && !isPlatformAdmin && isActive) {
-                        async {
-                            runCatching {
-                                val semesters = api.listSemesters().data
-                                val firstSem = semesters.firstOrNull()
-                                if (firstSem != null) {
-                                    val detail = api.getSemesterDetail(firstSem.id).data
-                                    firstSem.name to detail.courses
-                                } else {
-                                    "Semester courses" to emptyList()
-                                }
-                            }
-                                .onSuccess { anySuccess = true }
-                                .onFailure { if (it is IOException) sawNetworkFailure = true }
-                                .getOrDefault("Semester courses" to emptyList())
-                        }
-                    } else null
-
-                val crUploads = crUploadsDeferred?.await() ?: 0
-                val crStudents = crStudentsDeferred?.await() ?: 0
-
-                val subTeachersEnv = subTeachersDeferred?.await()
-                val subReportsEnv = subReportsDeferred?.await()
-                val subDeletionsEnv = subDeletionsDeferred?.await()
-                val subRoles = subRolesDeferred?.await().orEmpty()
-
-                val isHealthy = healthDeferred?.await()
-                val auditLogs = auditLogsDeferred?.await().orEmpty()
-
-                val teacherCourses = teacherCoursesDeferred?.await().orEmpty()
-                val studentCoursesPair = studentCoursesDeferred?.await()
-
-                val mappedCourses = when {
-                    isTeacher -> teacherCourses.map { c ->
-                        HomeCourseItem(
-                            id = c.id,
-                            code = c.department ?: "COURSE",
-                            name = c.displayName(),
-                            teacherOrDept = c.semesterName ?: c.departmentName ?: "Linked course",
-                            fileCount = c.fileCount,
-                            rawCourse = c,
-                        )
-                    }
-                    studentCoursesPair != null -> studentCoursesPair.second.map { c ->
-                        HomeCourseItem(
-                            id = c.id,
-                            code = c.department ?: "COURSE",
-                            name = c.displayName(),
-                            teacherOrDept = c.teacherNames.joinToString(", ")
-                                .ifBlank { c.departmentName ?: "Catalog course" },
-                            fileCount = c.fileCount,
-                            rawCourse = c,
-                        )
-                    }
-                    else -> emptyList()
-                }
-
-                val mappedActivities = when {
-                    isPlatformAdmin -> auditLogs.map { log ->
-                        HomeActivityItem(
-                            title = log.action.replace("_", " "),
-                            meta = listOfNotNull(
-                                log.targetType ?: log.entityType,
-                                log.justification,
-                                log.createdAt.take(10),
-                            ).filter { it.isNotBlank() }.joinToString(" • "),
-                        )
-                    }
-                    isSubAdmin -> buildList {
-                        subTeachersEnv?.data?.take(2)?.forEach { t ->
-                            add(
-                                HomeActivityItem(
-                                    title = "Teacher pending: ${t.name}",
-                                    meta = "${t.email} • Awaiting verification",
-                                ),
-                            )
-                        }
-                        subReportsEnv?.data?.take(2)?.forEach { r ->
-                            add(
-                                HomeActivityItem(
-                                    title = "Report: ${r.resource?.title ?: "Resource"}",
-                                    meta = r.reason,
-                                ),
-                            )
-                        }
-                        subRoles.take(2).forEach { role ->
-                            add(
-                                HomeActivityItem(
-                                    title = "${role.role.name}: ${role.name}",
-                                    meta = listOfNotNull(role.department?.name, role.session?.name)
-                                        .joinToString(" · ")
-                                        .ifBlank { role.scope },
-                                ),
-                            )
-                        }
-                    }
-                    else -> emptyList()
-                }
-
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        isRefreshing = false,
-                        hasNetworkFailure = !anySuccess && sawNetworkFailure,
-                        semesterTitle = studentCoursesPair?.first?.let { name ->
-                            if (name.endsWith("courses", ignoreCase = true)) name else "$name courses"
-                        } ?: it.semesterTitle,
-                        courses = mappedCourses,
-                        coursesState = if (mappedCourses.isEmpty()) {
-                            NoteKoiSectionState.Empty("No courses yet", "Open Library to browse resources.")
-                        } else {
-                            NoteKoiSectionState.Ready(mappedCourses)
-                        },
-                        activities = mappedActivities,
-                        crPendingUploadsCount = crUploads,
-                        crPendingStudentsCount = crStudents,
-                        subAdminPendingTeachersCount = subTeachersEnv?.let { env -> env.meta?.total ?: env.data.size } ?: 0,
-                        subAdminPendingReportsCount = subReportsEnv?.let { env -> env.meta?.total ?: env.data.size } ?: 0,
-                        subAdminPendingDeletionsCount = subDeletionsEnv?.let { env -> env.meta?.total ?: env.data.size } ?: 0,
-                        isSystemHealthy = isHealthy,
-                    )
-                }
-            }
+            loadCoursesIndependently(latestUser)
         }
     }
 
@@ -836,8 +621,11 @@ fun HomeScreen(
     onOpenCourse: (SemesterCourseItem) -> Unit = { onOpenLibrary() },
     onOpenInbox: () -> Unit = {},
     unreadNotificationCount: Int = 0,
-    onOpenReview: () -> Unit = {},
-    onOpenAdmin: () -> Unit = {},
+    urgentReviewCount: Int = 0,
+    onOpenConsole: () -> Unit = {},
+    onOpenReview: () -> Unit = onOpenConsole,
+    onOpenAdmin: () -> Unit = onOpenConsole,
+    onRefreshBadges: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val session by viewModel.session.collectAsStateWithLifecycle()
@@ -860,14 +648,19 @@ fun HomeScreen(
         savedOfflineCount = savedOfflineCount,
         failedUpload = failedUpload,
         unreadNotificationCount = unreadNotificationCount,
-        onRefresh = { viewModel.loadDashboard(isRefresh = true) },
-        onRetryCourses = { viewModel.retryStudentCourses() },
+        urgentReviewCount = urgentReviewCount,
+        onRefresh = {
+            viewModel.loadDashboard(isRefresh = true)
+            onRefreshBadges()
+        },
+        onRetryCourses = { viewModel.retryCourses() },
         onOpenSavedOffline = onOpenSavedOffline,
         onOpenResubmit = onOpenResubmit,
         onOpenResource = onOpenResource,
         onOpenLibrary = onOpenLibrary,
         onOpenCourse = onOpenCourse,
         onOpenInbox = onOpenInbox,
+        onOpenConsole = onOpenConsole,
         onOpenReview = onOpenReview,
         onOpenAdmin = onOpenAdmin,
         onRetryUpload = { viewModel.retryUpload(it) },
@@ -896,15 +689,23 @@ fun HomeContent(
     modifier: Modifier = Modifier,
     savedOfflineCount: Int = 0,
     unreadNotificationCount: Int = 0,
+    urgentReviewCount: Int = 0,
+    onOpenConsole: () -> Unit = onOpenReview,
     onRetryCourses: () -> Unit = onRefresh,
     onOpenCourse: (SemesterCourseItem) -> Unit = { onOpenLibrary() },
     onOpenInbox: () -> Unit = {},
     activeUploads: List<ActiveUploadBanner> = emptyList(),
     onCancelUpload: (java.util.UUID) -> Unit = {},
 ) {
-    val auth = session as? SessionState.Authenticated
-    val studentOnly = isStudentOnlyUser(auth?.user)
-    val sections = remember(session, uiState, recent, savedOfflineCount, failedUpload, activeUploads) {
+    val sections = remember(
+        session,
+        uiState,
+        recent,
+        savedOfflineCount,
+        failedUpload,
+        activeUploads,
+        urgentReviewCount,
+    ) {
         homeSectionsFor(
             session = session,
             uiState = uiState,
@@ -912,14 +713,15 @@ fun HomeContent(
             savedOfflineCount = savedOfflineCount,
             failedUpload = failedUpload,
             activeUploads = activeUploads,
+            urgentReviewCount = urgentReviewCount,
         )
     }
     var selectedSummaryTab by remember { mutableIntStateOf(0) }
     val spacing = NoteKoiTokens.spacing
     val listState = rememberLazyListState()
 
-    LaunchedEffect(uiState.hasNetworkFailure, studentOnly) {
-        if (studentOnly && uiState.hasNetworkFailure) {
+    LaunchedEffect(uiState.hasNetworkFailure) {
+        if (uiState.hasNetworkFailure) {
             listState.scrollToItem(0)
         }
     }
@@ -932,12 +734,8 @@ fun HomeContent(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = if (studentOnly) {
-                PaddingValues(bottom = 172.dp)
-            } else {
-                PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp)
-            },
-            verticalArrangement = Arrangement.spacedBy(if (studentOnly) spacing.lg else 18.dp),
+            contentPadding = PaddingValues(bottom = 172.dp),
+            verticalArrangement = Arrangement.spacedBy(spacing.lg),
         ) {
             itemsIndexed(
                 items = sections,
@@ -945,7 +743,7 @@ fun HomeContent(
                 contentType = { _, item -> item::class.simpleName },
             ) { index, section ->
                 val padded = when {
-                    !studentOnly || section is HomeSection.StudentHeroHeader -> Modifier
+                    section is HomeSection.HeroHeader -> Modifier
                     index == 0 -> Modifier
                         .statusBarsPadding()
                         .padding(start = spacing.lg, end = spacing.lg, top = spacing.sm)
@@ -1012,8 +810,12 @@ fun HomeContent(
                         )
                     }
 
-                    is HomeSection.StudentHeroHeader -> {
-                        val headerTopColor = NoteKoiTokens.colors.headerGradientStart
+                    is HomeSection.HeroHeader -> {
+                        val headerTopColor = if (section.isAdminTone) {
+                            NoteKoiTokens.colors.adminHeader
+                        } else {
+                            NoteKoiTokens.colors.headerGradientStart
+                        }
                         val view = LocalView.current
                         androidx.compose.runtime.DisposableEffect(view, headerTopColor) {
                             val window = (view.context as? android.app.Activity)?.window
@@ -1023,7 +825,6 @@ fun HomeContent(
                             val previousStatusColor = window?.statusBarColor
                             @Suppress("DEPRECATION")
                             window?.statusBarColor = headerTopColor.toArgb()
-                            // Plum BookHeader is dark in both Light & Dark themes -> white status bar icons
                             controller?.isAppearanceLightStatusBars = false
                             onDispose {
                                 if (previousLight != null) {
@@ -1036,27 +837,34 @@ fun HomeContent(
                             }
                         }
 
-                        val courseCount = section.courseCount ?: 0
-                        val courseWord = if (courseCount == 1) "course" else "courses"
                         val fileWord = if (section.savedOfflineCount == 1) "file" else "files"
                         val summaryState: NoteKoiSectionState<SegmentedSummaryData> = when {
                             selectedSummaryTab == 1 -> NoteKoiSectionState.Ready(
                                 SegmentedSummaryData(
-                                    leftTabLabel = section.semesterName,
+                                    leftTabLabel = section.primaryTabLabel,
                                     rightTabLabel = "Saved offline",
                                     valueText = section.savedOfflineCount.toString(),
                                     description = "$fileWord saved on this device for offline reading",
                                     actionLabel = "Open",
                                 ),
                             )
+                            !section.showPrimaryCount -> NoteKoiSectionState.Ready(
+                                SegmentedSummaryData(
+                                    leftTabLabel = section.primaryTabLabel,
+                                    rightTabLabel = "Saved offline",
+                                    valueText = "",
+                                    description = section.primaryDescription,
+                                    actionLabel = "Browse",
+                                ),
+                            )
                             section.isCoursesLoading -> NoteKoiSectionState.Loading
                             section.coursesError != null -> section.coursesError
                             else -> NoteKoiSectionState.Ready(
                                 SegmentedSummaryData(
-                                    leftTabLabel = section.semesterName,
+                                    leftTabLabel = section.primaryTabLabel,
                                     rightTabLabel = "Saved offline",
-                                    valueText = courseCount.toString(),
-                                    description = "$courseWord in ${section.semesterName}",
+                                    valueText = (section.primaryCount ?: 0).toString(),
+                                    description = section.primaryDescription,
                                     actionLabel = "Open",
                                 ),
                             )
@@ -1069,6 +877,7 @@ fun HomeContent(
                                 BookHeader(
                                     title = section.greeting,
                                     subtitle = section.subtitle,
+                                    isAdminTone = section.isAdminTone,
                                     searchPlaceholder = "Search notes and courses",
                                     onSearchClick = onOpenLibrary,
                                     onNotificationClick = onOpenInbox,
@@ -1087,7 +896,7 @@ fun HomeContent(
                                         if (selectedSummaryTab == 1) onOpenSavedOffline() else onOpenLibrary()
                                     },
                                     hazeState = summaryHazeState,
-                                    compactErrorTabs = section.semesterName to "Saved offline",
+                                    compactErrorTabs = section.primaryTabLabel to "Saved offline",
                                     onRetry = onRetryCourses,
                                     modifier = Modifier.padding(horizontal = spacing.lg),
                                 )
@@ -1095,7 +904,64 @@ fun HomeContent(
                         )
                     }
 
-                    is HomeSection.StudentContinueReading -> Box(modifier = padded) {
+                    is HomeSection.UrgentConsoleRow -> Box(modifier = padded) {
+                        val hasUrgent = section.pendingCount > 0
+                        val ext = NoteKoiTokens.colors
+                        val label = when {
+                            section.pendingCount == 1 -> "1 item needs review"
+                            section.pendingCount > 1 -> "${section.pendingCount} items need review"
+                            else -> "Open Console"
+                        }
+                        Surface(
+                            onClick = onOpenConsole,
+                            color = if (hasUrgent) ext.warningContainer else MaterialTheme.colorScheme.surfaceContainer,
+                            contentColor = if (hasUrgent) ext.onWarningContainer else MaterialTheme.colorScheme.onSurface,
+                            shape = RoundedCornerShape(NoteKoiTokens.radii.lg),
+                            border = BorderStroke(
+                                NoteKoiTokens.sizes.hairline,
+                                if (hasUrgent) ext.onWarningContainer.copy(alpha = 0.25f) else MaterialTheme.colorScheme.outlineVariant,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = NoteKoiTokens.sizes.minTouchTarget),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = spacing.md, vertical = spacing.md),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(spacing.md),
+                            ) {
+                                Icon(
+                                    imageVector = if (hasUrgent) Icons.AutoMirrored.Outlined.FactCheck else Icons.Outlined.AdminPanelSettings,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(NoteKoiTokens.sizes.iconMd),
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = section.scopeLabel,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = (if (hasUrgent) ext.onWarningContainer else MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = 0.85f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.Outlined.ChevronRight,
+                                    contentDescription = "Open Console",
+                                    modifier = Modifier.size(NoteKoiTokens.sizes.iconMd),
+                                )
+                            }
+                        }
+                    }
+
+                    is HomeSection.ContinueReading -> Box(modifier = padded) {
                         val first = section.items.firstOrNull()
                         if (first != null) {
                             val totalPages = first.totalPages
@@ -1133,7 +999,7 @@ fun HomeContent(
                         }
                     }
 
-                    is HomeSection.StudentCoursesPreview -> Column(
+                    is HomeSection.CoursesPreview -> Column(
                         modifier = padded.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(spacing.sm),
                     ) {
@@ -1165,7 +1031,7 @@ fun HomeContent(
                         when (val cs = section.state) {
                             is NoteKoiSectionState.Loading -> NoteKoiInlineStateCard(
                                 title = "Loading courses…",
-                                message = "Fetching your current semester.",
+                                message = "Fetching your current courses.",
                                 icon = Icons.Outlined.AutoStories,
                                 containerColor = MaterialTheme.colorScheme.surfaceContainer,
                                 contentColor = MaterialTheme.colorScheme.onSurface,
@@ -1206,224 +1072,6 @@ fun HomeContent(
                                         codeLabel = course.code,
                                         title = course.name,
                                         subtitle = course.teacherOrDept,
-                                        fileCount = course.fileCount,
-                                        onClick = {
-                                            val raw = course.rawCourse
-                                            if (raw != null) onOpenCourse(raw) else onOpenLibrary()
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Legacy sections for CR / Teacher / Sub-Admin / Platform Admin
-                    is HomeSection.LegacyPlatformAdminCard -> {
-                        val healthLabel = when (section.isHealthy) {
-                            true -> "Healthy"
-                            false -> "Degraded"
-                            null -> "Checking..."
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            NoteKoiActionStatusCard(
-                                title = "Platform Health & Overrides",
-                                subtitle = "System status: $healthLabel. Open the Authority Console to inspect semesters, structure, and audit logs.",
-                                actionLabel = "Open Console",
-                                icon = Icons.Outlined.Dns,
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                onAction = onOpenAdmin,
-                            )
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.LaptopMac,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.secondary,
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                    Text(
-                                        text = "Heavy bulk institutional setup is also available on the NoteKoi Web Console.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    is HomeSection.LegacySubAdminCard -> NoteKoiActionStatusCard(
-                        title = "College Governance Hub",
-                        subtitle = "${section.pendingTeachers} teacher verification(s), ${section.pendingReports} report(s), and ${section.pendingDeletions} deletion request(s) in your college.",
-                        actionLabel = "Open Console",
-                        icon = Icons.Outlined.AccountBalance,
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        onAction = onOpenReview,
-                    )
-
-                    is HomeSection.LegacyCrCard -> {
-                        val totalPending = section.pendingUploads + section.pendingStudents
-                        val subtitle = if (totalPending > 0) {
-                            "${section.pendingUploads} pending upload(s) and ${section.pendingStudents} student verification(s) awaiting review."
-                        } else {
-                            "Your batch moderation queue is clear. Open CR Controls to manage categories or batch members."
-                        }
-                        NoteKoiActionStatusCard(
-                            title = "CR Moderation Queue",
-                            subtitle = subtitle,
-                            actionLabel = "Open CR Controls",
-                            icon = Icons.AutoMirrored.Outlined.FactCheck,
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            onAction = onOpenReview,
-                        )
-                    }
-
-                    is HomeSection.LegacyContinueReading -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            text = "Continue reading",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        if (section.items.isNotEmpty()) {
-                            LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                contentPadding = PaddingValues(horizontal = 2.dp),
-                            ) {
-                                items(section.items, key = { it.resourceId }) { item ->
-                                    NoteKoiContinueReadingCard(
-                                        title = item.title,
-                                        courseLabel = item.courseName,
-                                        versionLabel = "p.${item.lastPage + 1}/${item.totalPages}",
-                                        isProtected = item.isProtected,
-                                        statusLabel = if (item.isProtected) "Vault" else "Recent",
-                                        statusIcon = if (item.isProtected) Icons.Outlined.Lock else Icons.Outlined.AutoStories,
-                                        onClick = { onOpenResource(item.resourceId) },
-                                    )
-                                }
-                            }
-                        } else {
-                            NoteKoiInlineStateCard(
-                                title = "No recent notes",
-                                message = "Open any lecture slides or notes from the Library to resume reading here.",
-                                icon = Icons.Outlined.AutoStories,
-                                containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                                contentColor = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    }
-
-                    is HomeSection.LegacyActivityFeed -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            text = if (section.isPlatformAdmin) "Recent platform activity" else "Recent college governance",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        if (section.isLoading && section.activities.isEmpty()) {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                        } else if (section.activities.isEmpty()) {
-                            NoteKoiInlineStateCard(
-                                title = "No recent activity",
-                                message = "No recent governance activity to show right now.",
-                                icon = Icons.Outlined.CheckCircle,
-                                containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                                contentColor = MaterialTheme.colorScheme.onSurface,
-                            )
-                        } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                section.activities.forEach { act ->
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.surfaceContainer,
-                                        shape = RoundedCornerShape(12.dp),
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(14.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.CheckCircle,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(20.dp),
-                                            )
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = act.title,
-                                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                                )
-                                                if (act.meta.isNotBlank()) {
-                                                    Text(
-                                                        text = act.meta,
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    is HomeSection.LegacyCoursesList -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = section.title,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            TextButton(
-                                onClick = onOpenLibrary,
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                            ) {
-                                Text(
-                                    text = "See all",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        }
-                        if (section.isLoading && section.courses.isEmpty()) {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                        } else if (section.courses.isEmpty()) {
-                            NoteKoiInlineStateCard(
-                                title = "No courses available",
-                                message = if (section.isOffline) {
-                                    "Course catalog is unavailable while offline. Open Saved offline or reconnect to browse."
-                                } else if (section.isTeacher) {
-                                    "No linked courses yet. Open Library to link courses you teach."
-                                } else {
-                                    "No courses available yet. Open Library to browse resources."
-                                },
-                                icon = Icons.Outlined.AutoStories,
-                                containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                                contentColor = MaterialTheme.colorScheme.onSurface,
-                            )
-                        } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                section.courses.forEach { course ->
-                                    NoteKoiCourseCard(
-                                        codeLabel = course.code,
-                                        title = course.name,
-                                        subtitle = "${course.teacherOrDept} • ${course.fileCount} files",
                                         fileCount = course.fileCount,
                                         onClick = {
                                             val raw = course.rawCourse
@@ -1680,7 +1328,8 @@ fun HomeCrDarkPreview() {
     NoteKoiTheme(darkTheme = true) {
         HomeContent(
             session = crSession,
-            uiState = HomeUiState(crPendingUploadsCount = 4, crPendingStudentsCount = 6),
+            uiState = HomeUiState(),
+            urgentReviewCount = 10,
             recent = emptyList(),
             failedUpload = null,
             onRefresh = {},

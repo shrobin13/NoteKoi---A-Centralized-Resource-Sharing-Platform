@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Lock
@@ -30,7 +31,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -223,6 +227,7 @@ data class BottomBarTabItem(
     val label: String,
     val icon: ImageVector,
     val selectedIcon: ImageVector = icon,
+    val hasDot: Boolean = false,
 )
 
 /**
@@ -230,6 +235,9 @@ data class BottomBarTabItem(
  * Uses Haze backdrop blur when [hazeState] is provided (RenderEffect on API 31+,
  * translucent frosted fallback on API 26-30).
  * Active tab uses the warm gold activeTab pill (#F0D9AC light / #50391A dark).
+ * Keeps full tab labels (including "My Space") and shows labels only on the selected
+ * tab when fontScale >= 1.5f (avoids "My S..." / "Cons..." truncation on 360dp phones)
+ * while preserving TalkBack contentDescription on all tabs.
  */
 @Composable
 fun NoteKoiBottomBar(
@@ -243,12 +251,16 @@ fun NoteKoiBottomBar(
     val ext = NoteKoiTokens.colors
     val spacing = NoteKoiTokens.spacing
     val sizes = NoteKoiTokens.sizes
+    val hideUnselectedLabels = LocalDensity.current.fontScale >= 1.5f
+    val outerHorizontalPadding = if (tabs.size >= 5) spacing.md else spacing.lg
+    val tabInnerHorizontalPadding = if (tabs.size >= 5) 2.dp else spacing.xs
+    val tabGap = if (tabs.size >= 5) 2.dp else spacing.xs
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = spacing.lg, vertical = spacing.sm),
+            .padding(horizontal = outerHorizontalPadding, vertical = spacing.sm),
     ) {
         GlassSurface(
             hazeState = hazeState,
@@ -261,45 +273,62 @@ fun NoteKoiBottomBar(
                     .fillMaxWidth()
                     .padding(spacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                horizontalArrangement = Arrangement.spacedBy(tabGap),
             ) {
                 tabs.forEach { tab ->
                     val isSelected = tab.id == selectedTabId
+                    val showLabel = !hideUnselectedLabels || isSelected
                     val tabInteractionSource = remember { MutableInteractionSource() }
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(spacing.xxs),
+                        verticalArrangement = Arrangement.Center,
                         modifier = Modifier
-                            .weight(1f)
+                            .weight(if (hideUnselectedLabels && isSelected) 1.55f else 1f)
                             .defaultMinSize(minHeight = sizes.minTouchTarget)
                             .pressScale(tabInteractionSource)
                             .clip(RoundedCornerShape(28.dp))
                             .then(
                                 if (isSelected) Modifier.background(ext.activeTab) else Modifier,
                             )
+                            .semantics {
+                                contentDescription = if (tab.hasDot) "${tab.label}, items need review" else tab.label
+                            }
                             .clickable(
                                 interactionSource = tabInteractionSource,
                                 indication = null,
                                 role = Role.Tab,
                             ) { onSelectTab(tab.id) }
-                            .padding(horizontal = spacing.xs, vertical = spacing.sm),
+                            .padding(horizontal = tabInnerHorizontalPadding, vertical = spacing.sm),
                     ) {
-                        Icon(
-                            imageVector = if (isSelected) tab.selectedIcon else tab.icon,
-                            contentDescription = null,
-                            tint = if (isSelected) ext.onActiveTab else colors.onSurfaceVariant,
-                            modifier = Modifier.size(sizes.iconMd),
-                        )
-                        Text(
-                            text = tab.label,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            ),
-                            color = if (isSelected) ext.onActiveTab else colors.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center,
-                        )
+                        Box(contentAlignment = Alignment.TopEnd) {
+                            Icon(
+                                imageVector = if (isSelected) tab.selectedIcon else tab.icon,
+                                contentDescription = null,
+                                tint = if (isSelected) ext.onActiveTab else colors.onSurfaceVariant,
+                                modifier = Modifier.size(sizes.iconMd),
+                            )
+                            if (tab.hasDot) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.error),
+                                )
+                            }
+                        }
+                        if (showLabel) {
+                            Text(
+                                text = tab.label,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                ),
+                                color = if (isSelected) ext.onActiveTab else colors.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
                     }
                 }
             }
