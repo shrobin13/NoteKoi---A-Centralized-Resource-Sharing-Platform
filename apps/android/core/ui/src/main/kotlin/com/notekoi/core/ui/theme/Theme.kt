@@ -306,3 +306,62 @@ fun NoteKoiTheme(
         )
     }
 }
+
+// =============================================================================
+// Dedicated Dark Document Viewer Tokens (Plum Accents, AA+ Contrast)
+// =============================================================================
+
+@Immutable
+data class NoteKoiViewerColors(
+    val background: Color,
+    val surface: Color,
+    val surfaceBorder: Color,
+    val controlBorder: Color,
+    val onSurface: Color,
+    val onSurfaceMuted: Color,
+    val accent: Color,
+    val protectedBadgeBg: Color,
+    val protectedBadgeFg: Color,
+    val protectedBannerBg: Color,
+    val protectedBannerFg: Color,
+    val pagePaper: Color,
+    val pageInk: Color,
+)
+
+val NoteKoiDarkViewerColors = NoteKoiViewerColors(
+    background = NoteKoiPalette.NocturneHeader,        // #0E0713
+    surface = NoteKoiPalette.NocturneSurfaceLow,       // #1B1023
+    surfaceBorder = Color(0xFF473353),                 // Nocturne outlineVariant
+    controlBorder = Color(0xFF8F7D9A),                 // Nocturne outline
+    onSurface = Color(0xFFF3EDF6),                     // 16.4:1 on #1B1023
+    onSurfaceMuted = Color(0xFFC9B9D1),                // 9.3:1 on #1B1023
+    accent = NoteKoiPalette.NocturnePrimary,           // #DEC0F0 (11.1:1 on #1B1023)
+    protectedBadgeBg = Color(0xFF622274),              // Dark tertiaryContainer
+    protectedBadgeFg = Color(0xFFF7E5FC),              // 8.8:1 on #622274
+    protectedBannerBg = Color(0xFFF3E1FA),             // Light tertiaryContainer
+    protectedBannerFg = Color(0xFF2B0836),             // 14.2:1 on #F3E1FA
+    pagePaper = NoteKoiPalette.PaperBackground,        // #FAF7FB
+    pageInk = NoteKoiPalette.TextPrimary,              // 16.6:1 on #FAF7FB
+)
+
+val LocalNoteKoiViewerColors = staticCompositionLocalOf { NoteKoiDarkViewerColors }
+
+object NoteKoiViewerTokens {
+    val colors: NoteKoiViewerColors
+        @Composable get() = LocalNoteKoiViewerColors.current
+}
+
+/**
+ * Wraps the in-app document viewer with dedicated dark Nocturne Plum viewer tokens
+ * regardless of whether the surrounding app is in light or dark system mode.
+ */
+@Composable
+fun NoteKoiViewerTheme(
+    content: @Composable () -> Unit,
+) {
+    CompositionLocalProvider(
+        LocalNoteKoiViewerColors provides NoteKoiDarkViewerColors,
+    ) {
+        content()
+    }
+}
