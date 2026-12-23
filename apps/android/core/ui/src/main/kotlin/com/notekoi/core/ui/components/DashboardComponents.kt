@@ -93,13 +93,9 @@ fun SegmentedSummaryCard(
         }
         is NoteKoiSectionState.Error -> GlassSurface(hazeState = hazeState, modifier = modifier.fillMaxWidth()) {
             if (compactErrorTabs != null && onRetry != null) {
-                val trackColor = if (ext.isDark) {
-                    colors.onSurface.copy(alpha = 0.10f)
-                } else {
-                    colors.primary.copy(alpha = 0.12f)
-                }
-                val activePillColor = if (ext.isDark) ext.activeTab else colors.surfaceContainerLowest
-                val activeTextColor = if (ext.isDark) ext.onActiveTab else colors.onSurface
+                val trackColor = ext.toggleTrack
+                val activePillColor = ext.activeTab
+                val activeTextColor = ext.onActiveTab
                 val reducedMotion = rememberIsReducedMotionEnabled()
                 val slideFraction by animateFloatAsState(
                     targetValue = selectedIndex.coerceIn(0, 1).toFloat(),
@@ -144,21 +140,9 @@ fun SegmentedSummaryCard(
         }
         is NoteKoiSectionState.Ready -> {
             val data = state.data
-            val trackColor = if (ext.isDark) {
-                colors.onSurface.copy(alpha = 0.10f)
-            } else {
-                colors.primary.copy(alpha = 0.12f)
-            }
-            val activePillColor = if (ext.isDark) {
-                ext.activeTab
-            } else {
-                colors.surfaceContainerLowest
-            }
-            val activeTextColor = if (ext.isDark) {
-                ext.onActiveTab
-            } else {
-                colors.onSurface
-            }
+            val trackColor = ext.toggleTrack
+            val activePillColor = ext.activeTab
+            val activeTextColor = ext.onActiveTab
             val reducedMotion = rememberIsReducedMotionEnabled()
             val slideFraction by animateFloatAsState(
                 targetValue = selectedIndex.coerceIn(0, 1).toFloat(),
