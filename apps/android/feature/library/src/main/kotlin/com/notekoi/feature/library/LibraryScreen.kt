@@ -79,6 +79,10 @@ fun LibraryScreen(
     onProfileClick: () -> Unit = {},
     showTopBar: Boolean = false,
     onCourseDetailVisibilityChanged: (Boolean) -> Unit = {},
+    pendingOpenCourse: SemesterCourseItem? = null,
+    onPendingCourseConsumed: () -> Unit = {},
+    onBackFromCourse: (() -> Unit)? = null,
+    onShowSnackbar: ((String) -> Unit)? = null,
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -87,6 +91,13 @@ fun LibraryScreen(
     val currentCollegeId = user?.profile?.college?.id
     val isGuest = state.roleMode == LibraryRoleMode.GUEST
     val isCourseDetailOpen = state.selectedCourse != null
+
+    LaunchedEffect(pendingOpenCourse) {
+        if (pendingOpenCourse != null) {
+            viewModel.selectCourse(pendingOpenCourse)
+            onPendingCourseConsumed()
+        }
+    }
 
     LaunchedEffect(isCourseDetailOpen) {
         onCourseDetailVisibilityChanged(isCourseDetailOpen)
@@ -98,13 +109,21 @@ fun LibraryScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(state.actionMessage) {
         state.actionMessage?.let {
-            snackbarHostState.showSnackbar(it)
+            if (onShowSnackbar != null) {
+                onShowSnackbar(it)
+            } else {
+                snackbarHostState.showSnackbar(it)
+            }
             viewModel.clearActionMessage()
         }
     }
 
-    Scaffold(
-        topBar = {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
             if (showTopBar) {
                 NoteKoiTopAppBar(
                     title = "Library",
@@ -113,14 +132,13 @@ fun LibraryScreen(
                     onProfileOrSignInClick = onProfileClick,
                 )
             }
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-    ) { innerPadding ->
-        Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             if (state.selectedCourse != null) {
-                BackHandler { viewModel.backToCourses() }
+                val handleCourseBack: () -> Unit = {
+                    viewModel.backToCourses()
+                    onBackFromCourse?.invoke()
+                }
+                BackHandler { handleCourseBack() }
                 CourseDetailContent(
                     course = state.selectedCourse!!,
                     selectedCategory = state.selectedCategory,
@@ -134,7 +152,7 @@ fun LibraryScreen(
                     errorMessage = state.errorMessage,
                     isCr = state.isCr,
                     isGuest = isGuest,
-                    onBack = viewModel::backToCourses,
+                    onBack = handleCourseBack,
                     onSelectCategory = viewModel::selectCategory,
                     onOpenManageCategories = { viewModel.setManageCategoriesVisible(true) },
                     onOpenResource = onOpenResource,
@@ -202,6 +220,16 @@ fun LibraryScreen(
                     onDismiss = { viewModel.setTeacherCourseLinkerVisible(false) },
                 )
             }
+            }
+        }
+        if (onShowSnackbar == null) {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 84.dp),
+            )
         }
     }
 }
@@ -381,7 +409,7 @@ fun LibraryContent(
                         }
                     } else {
                         LazyColumn(
-                            contentPadding = PaddingValues(bottom = 96.dp),
+                            contentPadding = PaddingValues(bottom = 172.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier.fillMaxSize(),
                         ) {
@@ -419,7 +447,7 @@ fun LibraryContent(
                         }
                     } else {
                         LazyColumn(
-                            contentPadding = PaddingValues(bottom = 96.dp),
+                            contentPadding = PaddingValues(bottom = 172.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier.fillMaxSize(),
                         ) {
@@ -485,7 +513,7 @@ fun LibraryContent(
 
                     LazyColumn(
                         state = listState,
-                        contentPadding = PaddingValues(top = 0.dp, bottom = 96.dp),
+                        contentPadding = PaddingValues(top = 0.dp, bottom = 172.dp),
                         verticalArrangement = Arrangement.spacedBy(0.dp),
                         modifier = Modifier.fillMaxSize(),
                     ) {
@@ -1140,7 +1168,7 @@ fun CourseDetailContent(
                         )
                         LazyColumn(
                             state = listState,
-                            contentPadding = PaddingValues(top = 0.dp, bottom = 96.dp),
+                            contentPadding = PaddingValues(top = 0.dp, bottom = 172.dp),
                             verticalArrangement = Arrangement.spacedBy(0.dp),
                             modifier = Modifier.fillMaxSize(),
                         ) {

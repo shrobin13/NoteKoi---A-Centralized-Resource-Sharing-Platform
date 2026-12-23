@@ -167,7 +167,7 @@ fun NoteKoiSelectorField(
                     ) {
                         Text(
                             text = "+$remainingCount more",
-                            style = NoteKoiMonoStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
+                            style = NoteKoiMonoStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         )
                     }
@@ -429,7 +429,7 @@ internal fun SearchableSingleSelectSheetContent(
                                             ) {
                                                 Text(
                                                     text = badge,
-                                                    style = NoteKoiMonoStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
+                                                    style = NoteKoiMonoStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
                                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                                 )
                                             }
@@ -702,7 +702,7 @@ fun SearchableMultiSelectSheet(
                                         ) {
                                             Text(
                                                 text = badge,
-                                                style = NoteKoiMonoStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
+                                                style = NoteKoiMonoStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                             )
                                         }
@@ -831,7 +831,7 @@ fun PaginatedFooter(
             !hasMore -> {
                 Text(
                     text = endOfListText,
-                    style = NoteKoiMonoStyle.copy(fontSize = 11.sp),
+                    style = NoteKoiMonoStyle.copy(fontSize = 12.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                 )
             }

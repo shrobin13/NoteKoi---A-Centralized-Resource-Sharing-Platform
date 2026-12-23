@@ -101,13 +101,13 @@ class NoteKoiAppShellTest {
             }
         }
 
-        composeRule.onNodeWithContentDescription("Open authority menu").assertIsDisplayed()
+        composeRule.onNodeWithText("Console").assertIsDisplayed()
         composeRule.onNodeWithText("Upload").assertIsDisplayed()
         composeRule.onNodeWithText("Manage").assertDoesNotExist()
     }
 
     @Test
-    fun platformAdminSession_showsAuthorityMenuButtonAndFourTabs() {
+    fun platformAdminSession_showsConsoleTabAndFiveTabs() {
         composeRule.setContent {
             NoteKoiTheme {
                 NoteKoiAppShell(
@@ -122,7 +122,7 @@ class NoteKoiAppShellTest {
             }
         }
 
-        composeRule.onNodeWithContentDescription("Open authority menu").assertIsDisplayed()
+        composeRule.onNodeWithText("Console").assertIsDisplayed()
         composeRule.onNodeWithText("Profile").assertIsDisplayed()
         composeRule.onNodeWithText("Manage").assertDoesNotExist()
     }

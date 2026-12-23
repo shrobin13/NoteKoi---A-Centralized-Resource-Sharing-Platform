@@ -350,7 +350,7 @@ private fun NotificationCard(
                     )
                     Text(
                         text = formatRelativeTimestamp(item.createdAt),
-                        style = NoteKoiMonoStyle.copy(fontSize = 11.sp),
+                        style = NoteKoiMonoStyle.copy(fontSize = 12.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }

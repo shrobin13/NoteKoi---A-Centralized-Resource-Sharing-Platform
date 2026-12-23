@@ -8,7 +8,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.notekoi.core.ui.R
 
-// Real bundled Google Fonts: Outfit (Display/Headings), DM Sans (UI/Body), IBM Plex Mono (Codes/Stats)
+/** Minimum allowed text size across the NoteKoi design system. */
+val NoteKoiMinFontSize = 12.sp
+
+// Real bundled Google Fonts: Outfit (Headings/Display), DM Sans (Body/UI), IBM Plex Mono (Codes/Stats)
 val OutfitFontFamily = FontFamily(
     Font(R.font.outfit_medium, FontWeight.Medium),
     Font(R.font.outfit_semibold, FontWeight.SemiBold),
@@ -33,65 +36,69 @@ val NoteKoiMonoStyle = TextStyle(
     fontWeight = FontWeight.Medium,
     fontSize = 12.sp,
     lineHeight = 16.sp,
+    letterSpacing = 0.2.sp,
 )
 
 val NoteKoiMono = NoteKoiMonoStyle
 
-// Complete Material 3 typography definitions enforcing >= 12.sp accessibility floor everywhere
+// Complete Material 3 typography scale: Outfit headings, DM Sans body, >= 12sp floor everywhere
 val NoteKoiTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = OutfitFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 32.sp,
-        lineHeight = 40.sp,
+        lineHeight = 38.sp,
+        letterSpacing = (-0.5).sp,
     ),
     displayMedium = TextStyle(
         fontFamily = OutfitFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 28.sp,
-        lineHeight = 36.sp,
+        lineHeight = 34.sp,
+        letterSpacing = (-0.25).sp,
     ),
     displaySmall = TextStyle(
         fontFamily = OutfitFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 24.sp,
-        lineHeight = 32.sp,
+        lineHeight = 30.sp,
     ),
     headlineLarge = TextStyle(
         fontFamily = OutfitFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 28.sp,
-        lineHeight = 36.sp,
+        fontSize = 26.sp,
+        lineHeight = 32.sp,
+        letterSpacing = (-0.2).sp,
     ),
     headlineMedium = TextStyle(
         fontFamily = OutfitFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 24.sp,
-        lineHeight = 32.sp,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
     ),
     headlineSmall = TextStyle(
         fontFamily = OutfitFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 20.sp,
-        lineHeight = 28.sp,
+        lineHeight = 26.sp,
     ),
     titleLarge = TextStyle(
         fontFamily = OutfitFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 21.sp,
-        lineHeight = 28.sp,
+        fontSize = 20.sp,
+        lineHeight = 26.sp,
     ),
     titleMedium = TextStyle(
         fontFamily = OutfitFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp,
-        lineHeight = 24.sp,
+        lineHeight = 22.sp,
     ),
     titleSmall = TextStyle(
         fontFamily = OutfitFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 15.sp,
-        lineHeight = 22.sp,
+        lineHeight = 20.sp,
     ),
     bodyLarge = TextStyle(
         fontFamily = DmSansFontFamily,
@@ -108,7 +115,7 @@ val NoteKoiTypography = Typography(
     bodySmall = TextStyle(
         fontFamily = DmSansFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 12.sp, // Enforced >= 12sp floor
+        fontSize = 12.sp,
         lineHeight = 16.sp,
     ),
     labelLarge = TextStyle(
@@ -120,13 +127,14 @@ val NoteKoiTypography = Typography(
     labelMedium = TextStyle(
         fontFamily = DmSansFontFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 12.sp, // Enforced >= 12sp floor
+        fontSize = 12.sp,
         lineHeight = 16.sp,
     ),
     labelSmall = TextStyle(
         fontFamily = IbmPlexMonoFontFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 12.sp, // Enforced >= 12sp floor
+        fontSize = 12.sp,
         lineHeight = 16.sp,
+        letterSpacing = 0.2.sp,
     ),
 )

@@ -1,39 +1,48 @@
 package com.notekoi.app
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.FactCheck
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.notekoi.core.model.*
 import com.notekoi.core.network.NoteKoiApi
-import com.notekoi.core.ui.R as UiR
+import com.notekoi.core.ui.components.GlassSurface
 import com.notekoi.core.ui.theme.NoteKoiMonoStyle
 import com.notekoi.core.ui.theme.NoteKoiTheme
+import com.notekoi.core.ui.theme.NoteKoiTokens
+import com.notekoi.core.ui.theme.noteKoiCardContainerColor
 import com.notekoi.feature.admin.AdminDestination
 import com.notekoi.feature.review.ReviewDestination
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -42,6 +51,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -57,7 +67,7 @@ enum class AuthorityDestination(
     val label: String,
     val icon: ImageVector,
 ) {
-    // CR / Co-CR
+    // CR / Co-CR (8 destinations)
     CR_UPLOAD_QUEUE(AuthorityTier.CR, "Moderation", "Upload Queue", Icons.AutoMirrored.Outlined.FactCheck),
     CR_MODERATION_HISTORY(AuthorityTier.CR, "Moderation", "Moderation History", Icons.Outlined.History),
     CR_BULK_PROMOTE(AuthorityTier.CR, "Moderation", "Bulk Promote Notes", Icons.Outlined.Upgrade),
@@ -67,7 +77,7 @@ enum class AuthorityDestination(
     CR_COURSE_CATEGORIES(AuthorityTier.CR, "Governance", "Course Categories", Icons.Outlined.Category),
     CR_PROMOTION_REQUESTS(AuthorityTier.CR, "Governance", "Promotion Requests", Icons.Outlined.Campaign),
 
-    // Sub Admin
+    // Sub Admin (7 destinations)
     SUBADMIN_TEACHER_VERIFICATION(AuthorityTier.SUB_ADMIN, "People & Roles", "Teacher Verification", Icons.Outlined.VerifiedUser),
     SUBADMIN_ROLES(AuthorityTier.SUB_ADMIN, "People & Roles", "CR / Co-CR Roles", Icons.Outlined.AdminPanelSettings),
     SUBADMIN_STUDENTS(AuthorityTier.SUB_ADMIN, "People & Roles", "College Students", Icons.Outlined.School),
@@ -76,7 +86,7 @@ enum class AuthorityDestination(
     SUBADMIN_DELETIONS(AuthorityTier.SUB_ADMIN, "Resolution", "Deletion Requests", Icons.Outlined.DeleteSweep),
     SUBADMIN_ESCALATIONS(AuthorityTier.SUB_ADMIN, "Resolution", "CR Escalations", Icons.Outlined.Gavel),
 
-    // Platform Admin
+    // Platform Admin (ADMIN_HEALTH is merged into the top card of ConsoleHubScreen, leaving 9 hub rows)
     ADMIN_HEALTH(AuthorityTier.PLATFORM_ADMIN, "Overview", "System Health", Icons.Outlined.MonitorHeart),
     ADMIN_COLLEGES(AuthorityTier.PLATFORM_ADMIN, "Academic Structure", "Colleges", Icons.Outlined.AccountBalance),
     ADMIN_DEPARTMENTS(AuthorityTier.PLATFORM_ADMIN, "Academic Structure", "Departments", Icons.Outlined.Apartment),
@@ -165,8 +175,24 @@ fun authoritySectionsFor(user: MeResponse?): List<AuthoritySection> {
     return sections
 }
 
+/** Destinations shown as clickable rows inside ConsoleHubScreen (excludes ADMIN_HEALTH, merged into top card). */
+fun consoleHubItemsFor(section: AuthoritySection): List<AuthorityDestination> =
+    section.groups
+        .flatMap { it.items }
+        .filterNot { it == AuthorityDestination.ADMIN_HEALTH }
+
+/** Computes total unique pending queue items without double-counting shared queues (e.g. Reports on CR + Sub-Admin). */
+fun deduplicatedPendingTotal(counts: Map<AuthorityDestination, Int>): Int {
+    val hasSubReports = AuthorityDestination.SUBADMIN_REPORTS in counts
+    return counts.entries.sumOf { (dest, count) ->
+        if (dest == AuthorityDestination.CR_BATCH_REPORTS && hasSubReports) 0 else count
+    }
+}
+
 fun defaultAuthorityDestinationFor(user: MeResponse?): AuthorityDestination? {
-    return authoritySectionsFor(user).firstOrNull()?.groups?.firstOrNull()?.items?.firstOrNull()
+    return authoritySectionsFor(user)
+        .firstOrNull()
+        ?.let { consoleHubItemsFor(it).firstOrNull() }
 }
 
 fun reviewDestinationFor(destination: AuthorityDestination): ReviewDestination? = when (destination) {
@@ -215,6 +241,12 @@ fun authorityDestinationFor(destination: AdminDestination): AuthorityDestination
     AdminDestination.ADMIN_AUDIT_LOGS -> AuthorityDestination.ADMIN_AUDIT_LOGS
 }
 
+data class ConsoleHealthState(
+    val isChecking: Boolean = false,
+    val isHealthy: Boolean? = null,
+    val statusText: String = "Checking system health…",
+)
+
 @HiltViewModel
 class AuthorityBadgeViewModel @Inject constructor(
     private val api: NoteKoiApi,
@@ -223,250 +255,491 @@ class AuthorityBadgeViewModel @Inject constructor(
     private val _pendingCounts = MutableStateFlow<Map<AuthorityDestination, Int>>(emptyMap())
     val pendingCounts: StateFlow<Map<AuthorityDestination, Int>> = _pendingCounts.asStateFlow()
 
-    fun refresh(user: MeResponse?, isOffline: Boolean) {
+    private val _healthState = MutableStateFlow(ConsoleHealthState())
+    val healthState: StateFlow<ConsoleHealthState> = _healthState.asStateFlow()
+
+    private val _isRefreshing = MutableStateFlow(false)
+    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
+
+    fun refresh(user: MeResponse?, isOffline: Boolean, isUserRefresh: Boolean = false) {
         if (user == null || isOffline) {
-            if (user == null) _pendingCounts.value = emptyMap()
+            if (user == null) {
+                _pendingCounts.value = emptyMap()
+                _healthState.value = ConsoleHealthState()
+            }
             return
         }
 
         val sections = authoritySectionsFor(user)
         if (sections.isEmpty()) {
             _pendingCounts.value = emptyMap()
+            _healthState.value = ConsoleHealthState()
             return
         }
 
         viewModelScope.launch {
-            val counts = mutableMapOf<AuthorityDestination, Int>()
+            if (isUserRefresh) _isRefreshing.value = true
             val tiers = sections.map { it.tier }.toSet()
+            if (AuthorityTier.PLATFORM_ADMIN in tiers) {
+                _healthState.update { it.copy(isChecking = true) }
+            }
+
+            val counts = mutableMapOf<AuthorityDestination, Int>()
 
             coroutineScope {
                 val crQueueDeferred = if (AuthorityTier.CR in tiers) {
-                    async { runCatching { api.listModerationQueue() }.getOrNull()?.let { it.meta?.total ?: it.data.size } ?: 0 }
+                    async {
+                        runCatching { api.listModerationQueue(pageSize = 1) }
+                            .getOrNull()?.let { it.meta?.total ?: it.data.size } ?: 0
+                    }
                 } else null
                 val crStudentsDeferred = if (AuthorityTier.CR in tiers) {
-                    async { runCatching { api.listPendingStudents() }.getOrNull()?.let { it.meta?.total ?: it.data.size } ?: 0 }
+                    async {
+                        runCatching { api.listPendingStudents(status = "PENDING_VERIFICATION", limit = 50) }
+                            .getOrNull()?.let { it.meta?.total ?: it.data.size } ?: 0
+                    }
                 } else null
-                val crReportsDeferred = if (AuthorityTier.CR in tiers) {
-                    async { runCatching { api.listReports() }.getOrNull()?.let { it.meta?.total ?: it.data.size } ?: 0 }
+
+                // Deduplicate /api/v1/reports: fetch once when user holds CR, Sub-Admin, or both.
+                val sharedReportsDeferred = if (AuthorityTier.CR in tiers || AuthorityTier.SUB_ADMIN in tiers) {
+                    async {
+                        runCatching { api.listReports(status = "PENDING", pageSize = 1) }
+                            .getOrNull()?.let { it.meta?.total ?: it.data.size } ?: 0
+                    }
                 } else null
 
                 val subTeachersDeferred = if (AuthorityTier.SUB_ADMIN in tiers) {
-                    async { runCatching { api.listPendingTeachers() }.getOrNull()?.let { it.meta?.total ?: it.data.size } ?: 0 }
-                } else null
-                val subReportsDeferred = if (AuthorityTier.SUB_ADMIN in tiers) {
-                    async { runCatching { api.listReports() }.getOrNull()?.let { it.meta?.total ?: it.data.size } ?: 0 }
+                    async {
+                        runCatching { api.listPendingTeachers(status = "PENDING_VERIFICATION", limit = 50) }
+                            .getOrNull()?.let { it.meta?.total ?: it.data.size } ?: 0
+                    }
                 } else null
                 val subDeletionsDeferred = if (AuthorityTier.SUB_ADMIN in tiers) {
-                    async { runCatching { api.listDeletionRequests() }.getOrNull()?.let { it.meta?.total ?: it.data.size } ?: 0 }
+                    async {
+                        runCatching { api.listDeletionRequests(status = "PENDING", pageSize = 1) }
+                            .getOrNull()?.let { it.meta?.total ?: it.data.size } ?: 0
+                    }
                 } else null
                 val subEscalationsDeferred = if (AuthorityTier.SUB_ADMIN in tiers) {
-                    async { runCatching { api.listEscalations() }.getOrNull()?.let { it.meta?.total ?: it.data.size } ?: 0 }
+                    async {
+                        runCatching { api.listEscalations(status = "OPEN", pageSize = 1) }
+                            .getOrNull()?.let { it.meta?.total ?: it.data.size } ?: 0
+                    }
                 } else null
 
-                crQueueDeferred?.await()?.takeIf { it > 0 }?.let { counts[AuthorityDestination.CR_UPLOAD_QUEUE] = it }
-                crStudentsDeferred?.await()?.takeIf { it > 0 }?.let { counts[AuthorityDestination.CR_STUDENT_VERIFICATION] = it }
-                crReportsDeferred?.await()?.takeIf { it > 0 }?.let { counts[AuthorityDestination.CR_BATCH_REPORTS] = it }
+                val healthDeferred = if (AuthorityTier.PLATFORM_ADMIN in tiers) {
+                    async {
+                        runCatching {
+                            val body = api.health().string()
+                            val ok = body.contains("ok", ignoreCase = true) ||
+                                body.contains("true", ignoreCase = true) ||
+                                body.contains("healthy", ignoreCase = true)
+                            ConsoleHealthState(
+                                isChecking = false,
+                                isHealthy = ok,
+                                statusText = if (ok) "All systems operational" else "Service degraded",
+                            )
+                        }.getOrElse {
+                            ConsoleHealthState(
+                                isChecking = false,
+                                isHealthy = false,
+                                statusText = "Unable to reach health endpoint",
+                            )
+                        }
+                    }
+                } else null
 
-                subTeachersDeferred?.await()?.takeIf { it > 0 }?.let { counts[AuthorityDestination.SUBADMIN_TEACHER_VERIFICATION] = it }
-                subReportsDeferred?.await()?.takeIf { it > 0 }?.let { counts[AuthorityDestination.SUBADMIN_REPORTS] = it }
-                subDeletionsDeferred?.await()?.takeIf { it > 0 }?.let { counts[AuthorityDestination.SUBADMIN_DELETIONS] = it }
-                subEscalationsDeferred?.await()?.takeIf { it > 0 }?.let { counts[AuthorityDestination.SUBADMIN_ESCALATIONS] = it }
+                val crUploads = crQueueDeferred?.await() ?: 0
+                val crStudents = crStudentsDeferred?.await() ?: 0
+                val reportsCount = sharedReportsDeferred?.await() ?: 0
+                val subTeachers = subTeachersDeferred?.await() ?: 0
+                val subDeletions = subDeletionsDeferred?.await() ?: 0
+                val subEscalations = subEscalationsDeferred?.await() ?: 0
+
+                if (crUploads > 0) counts[AuthorityDestination.CR_UPLOAD_QUEUE] = crUploads
+                if (crStudents > 0) counts[AuthorityDestination.CR_STUDENT_VERIFICATION] = crStudents
+                if (AuthorityTier.CR in tiers && reportsCount > 0) {
+                    counts[AuthorityDestination.CR_BATCH_REPORTS] = reportsCount
+                }
+
+                if (subTeachers > 0) counts[AuthorityDestination.SUBADMIN_TEACHER_VERIFICATION] = subTeachers
+                if (AuthorityTier.SUB_ADMIN in tiers && reportsCount > 0) {
+                    counts[AuthorityDestination.SUBADMIN_REPORTS] = reportsCount
+                }
+                if (subDeletions > 0) counts[AuthorityDestination.SUBADMIN_DELETIONS] = subDeletions
+                if (subEscalations > 0) counts[AuthorityDestination.SUBADMIN_ESCALATIONS] = subEscalations
+
+                healthDeferred?.await()?.let { _healthState.value = it }
             }
 
             _pendingCounts.value = counts
+            _isRefreshing.value = false
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NoteKoiAuthorityDrawerContent(
+fun ConsoleHubScreen(
     sections: List<AuthoritySection>,
     activeDestination: AuthorityDestination?,
     pendingCounts: Map<AuthorityDestination, Int>,
+    healthState: ConsoleHealthState,
+    unreadNotificationCount: Int,
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit,
+    onNotificationClick: () -> Unit,
     onSelectDestination: (AuthorityDestination) -> Unit,
-    onReturnToApp: () -> Unit,
     modifier: Modifier = Modifier,
+    bottomPadding: androidx.compose.ui.unit.Dp = 116.dp,
 ) {
+    val ext = NoteKoiTokens.colors
+    val colors = MaterialTheme.colorScheme
+    val spacing = NoteKoiTokens.spacing
+    val sizes = NoteKoiTokens.sizes
+    val isLargeFont = LocalDensity.current.fontScale >= 1.5f
+    val hasPlatformAdmin = sections.any { it.tier == AuthorityTier.PLATFORM_ADMIN }
     val primarySection = sections.firstOrNull()
+    val totalUrgent = deduplicatedPendingTotal(pendingCounts)
 
-    Column(
-        modifier = modifier
-            .fillMaxHeight()
-            .verticalScroll(rememberScrollState())
-            .padding(vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        // Scope Header Card
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            shape = RoundedCornerShape(18.dp),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp),
-        ) {
-            Row(
-                modifier = Modifier.padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(10.dp)),
-                ) {
-                    Image(
-                        painter = painterResource(id = UiR.drawable.notekoi_logo_mark),
-                        contentDescription = "NoteKoi Logo",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer(scaleX = 1.25f, scaleY = 1.25f),
-                    )
-                }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = primarySection?.title ?: "Authority Console",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = primarySection?.scopeSubtitle ?: "Institutional Scope",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+    val view = LocalView.current
+    DisposableEffect(view, ext.adminHeader) {
+        val window = (view.context as? android.app.Activity)?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+        val previousLight = controller?.isAppearanceLightStatusBars
+        @Suppress("DEPRECATION")
+        val previousStatusColor = window?.statusBarColor
+        @Suppress("DEPRECATION")
+        window?.statusBarColor = ext.adminHeader.toArgb()
+        controller?.isAppearanceLightStatusBars = false
+        onDispose {
+            if (previousLight != null) controller.isAppearanceLightStatusBars = previousLight
+            if (previousStatusColor != null) {
+                @Suppress("DEPRECATION")
+                window.statusBarColor = previousStatusColor
             }
         }
+    }
 
-        // Prominent Return to App action when inside Governance Mode
-        if (activeDestination != null) {
-            NavigationDrawerItem(
-                label = {
-                    Text(
-                        text = "Return to App",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                    )
-                },
-                icon = {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                        contentDescription = null,
-                    )
-                },
-                selected = false,
-                onClick = onReturnToApp,
-                colors = NavigationDrawerItemDefaults.colors(
-                    unselectedContainerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
-                    unselectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    unselectedTextColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                ),
-                modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .defaultMinSize(minHeight = 48.dp),
-            )
-        }
-
-        HorizontalDivider(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-        )
-
-        // Grouped Sections & Items
-        sections.forEachIndexed { sectionIndex, section ->
-            if (sections.size > 1) {
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                    shape = RoundedCornerShape(10.dp),
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = onRefresh,
+        modifier = modifier.fillMaxSize(),
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.background),
+            contentPadding = PaddingValues(bottom = bottomPadding),
+            verticalArrangement = Arrangement.spacedBy(spacing.lg),
+        ) {
+            // Deep plum admin header
+            item(key = "console_header") {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 2.dp),
+                        .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+                        .background(ext.adminHeader)
+                        .statusBarsPadding()
+                        .padding(horizontal = spacing.lg, vertical = spacing.lg),
+                    verticalArrangement = Arrangement.spacedBy(spacing.md),
                 ) {
-                    Text(
-                        text = "${section.title} · ${section.scopeSubtitle}",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    )
-                }
-            }
-
-            section.groups.forEach { group ->
-                Text(
-                    text = group.title,
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
-                )
-
-                group.items.forEach { destination ->
-                    val count = pendingCounts[destination] ?: 0
-                    val isSelected = destination == activeDestination
-                    NavigationDrawerItem(
-                        label = {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
                             Text(
-                                text = destination.label,
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                ),
+                                text = "Console",
+                                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                                color = Color.White,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                        },
-                        icon = {
-                            Icon(
-                                imageVector = destination.icon,
-                                contentDescription = null,
+                            Text(
+                                text = if (sections.size > 1) {
+                                    sections.joinToString(" · ") { it.title }
+                                } else {
+                                    primarySection?.scopeSubtitle ?: "Authority tools"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.78f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                             )
-                        },
-                        badge = if (count > 0) {
-                            {
-                                Surface(
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
+                        }
+
+                        Spacer(Modifier.width(spacing.sm))
+
+                        val bellDesc = if (unreadNotificationCount > 0) {
+                            "Inbox, $unreadNotificationCount unread"
+                        } else {
+                            "Inbox"
+                        }
+                        val badgeLabel = if (unreadNotificationCount > 99) "99+" else unreadNotificationCount.toString()
+
+                        if (unreadNotificationCount > 0 && isLargeFont) {
+                            Surface(
+                                onClick = onNotificationClick,
+                                shape = RoundedCornerShape(NoteKoiTokens.radii.pill),
+                                color = colors.surfaceContainerLowest.copy(alpha = 0.92f),
+                                contentColor = colors.onSurface,
+                                modifier = Modifier.defaultMinSize(minHeight = sizes.minTouchTarget),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                                    modifier = Modifier.padding(horizontal = spacing.sm, vertical = spacing.xs),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Notifications,
+                                        contentDescription = bellDesc,
+                                        modifier = Modifier.size(sizes.iconMd),
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(NoteKoiTokens.radii.pill),
+                                        color = ext.gold,
+                                        contentColor = ext.adminHeader,
+                                    ) {
+                                        Text(
+                                            text = badgeLabel,
+                                            style = NoteKoiMonoStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                                            maxLines = 1,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            Surface(
+                                onClick = onNotificationClick,
+                                shape = CircleShape,
+                                color = colors.surfaceContainerLowest.copy(alpha = 0.92f),
+                                contentColor = colors.onSurface,
+                                modifier = Modifier.size(sizes.minTouchTarget),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = if (unreadNotificationCount > 0) {
+                                            Icons.Outlined.Notifications
+                                        } else {
+                                            Icons.Outlined.NotificationsNone
+                                        },
+                                        contentDescription = bellDesc,
+                                        modifier = Modifier.size(sizes.iconMd),
+                                    )
+                                    if (unreadNotificationCount > 0) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(top = 6.dp, end = 6.dp)
+                                                .size(18.dp)
+                                                .clip(CircleShape)
+                                                .background(ext.gold),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = if (unreadNotificationCount > 9) "9+" else unreadNotificationCount.toString(),
+                                                style = NoteKoiMonoStyle.copy(
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                ),
+                                                color = ext.adminHeader,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Merged Platform Health card for Platform Admin (replaces standalone AdminHealthScreen entry)
+                    if (hasPlatformAdmin) {
+                        val statusDotColor = when (healthState.isHealthy) {
+                            true -> ext.onSuccessContainer
+                            false -> colors.error
+                            null -> ext.gold
+                        }
+                        GlassSurface(
+                            cornerRadius = NoteKoiTokens.radii.lg,
+                            elevation = 4.dp,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(spacing.md),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(spacing.md),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(12.dp)
+                                        .clip(CircleShape)
+                                        .background(statusDotColor),
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
                                 ) {
                                     Text(
-                                        text = count.toString(),
-                                        style = NoteKoiMonoStyle.copy(
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
-                                        ),
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        text = when (healthState.isHealthy) {
+                                            true -> "System Health: Healthy"
+                                            false -> "System Health: Issue detected"
+                                            null -> "System Health"
+                                        },
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = colors.onSurface,
+                                    )
+                                    Text(
+                                        text = if (healthState.isChecking) "Checking API health…" else healthState.statusText,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.onSurfaceVariant,
+                                    )
+                                }
+                                IconButton(
+                                    onClick = onRefresh,
+                                    modifier = Modifier.size(sizes.minTouchTarget),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Refresh,
+                                        contentDescription = "Refresh system health",
+                                        tint = colors.onSurface,
                                     )
                                 }
                             }
-                        } else null,
-                        selected = isSelected,
-                        onClick = { onSelectDestination(destination) },
-                        colors = NavigationDrawerItemDefaults.colors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            selectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            unselectedTextColor = MaterialTheme.colorScheme.onSurface,
-                        ),
-                        modifier = Modifier
-                            .padding(horizontal = 12.dp)
-                            .defaultMinSize(minHeight = 48.dp),
-                    )
+                        }
+                    } else {
+                        // Compact summary pill showing total pending items strictly inside Console
+                        Surface(
+                            shape = RoundedCornerShape(NoteKoiTokens.radii.md),
+                            color = Color.White.copy(alpha = 0.12f),
+                            contentColor = Color.White,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = when (totalUrgent) {
+                                    0 -> "All review queues are clear"
+                                    1 -> "1 item waiting across your queues"
+                                    else -> "$totalUrgent items waiting across your queues"
+                                },
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                modifier = Modifier.padding(horizontal = spacing.md, vertical = spacing.sm),
+                            )
+                        }
+                    }
                 }
             }
 
-            if (sectionIndex < sections.lastIndex) {
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                )
+            // One compact grouped card per role tier
+            items(
+                items = sections,
+                key = { it.tier.name },
+            ) { section ->
+                val hubItems = consoleHubItemsFor(section)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = spacing.lg),
+                    verticalArrangement = Arrangement.spacedBy(spacing.sm),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = section.title,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = colors.onBackground,
+                        )
+                        Text(
+                            text = section.scopeSubtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    Surface(
+                        color = noteKoiCardContainerColor(),
+                        shape = RoundedCornerShape(NoteKoiTokens.radii.lg),
+                        border = BorderStroke(sizes.hairline, colors.outlineVariant.copy(alpha = 0.7f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            hubItems.forEachIndexed { idx, destination ->
+                                val count = pendingCounts[destination] ?: 0
+                                val isSelected = destination == activeDestination
+                                val rowSemantics = if (count > 0) {
+                                    "${destination.label}, $count pending"
+                                } else {
+                                    destination.label
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(spacing.md),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 56.dp)
+                                        .background(
+                                            if (isSelected) colors.primaryContainer.copy(alpha = 0.45f)
+                                            else Color.Transparent,
+                                        )
+                                        .semantics { contentDescription = rowSemantics }
+                                        .clickable { onSelectDestination(destination) }
+                                        .padding(horizontal = spacing.md, vertical = spacing.sm),
+                                ) {
+                                    Icon(
+                                        imageVector = destination.icon,
+                                        contentDescription = null,
+                                        tint = if (isSelected) colors.primary else colors.onSurfaceVariant,
+                                        modifier = Modifier.size(sizes.iconMd),
+                                    )
+                                    Text(
+                                        text = destination.label,
+                                        style = MaterialTheme.typography.bodyLarge.copy(
+                                            fontWeight = if (isSelected || count > 0) FontWeight.SemiBold else FontWeight.Medium,
+                                        ),
+                                        color = colors.onSurface,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (count > 0) {
+                                        Surface(
+                                            shape = RoundedCornerShape(NoteKoiTokens.radii.pill),
+                                            color = ext.warningContainer,
+                                            contentColor = ext.onWarningContainer,
+                                        ) {
+                                            Text(
+                                                text = count.toString(),
+                                                style = NoteKoiMonoStyle.copy(
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                ),
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+                                            )
+                                        }
+                                    }
+                                    Icon(
+                                        imageVector = Icons.Outlined.ChevronRight,
+                                        contentDescription = null,
+                                        tint = colors.onSurfaceVariant,
+                                        modifier = Modifier.size(sizes.iconMd),
+                                    )
+                                }
+                                if (idx < hubItems.lastIndex) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(start = 52.dp, end = spacing.md),
+                                        color = colors.outlineVariant.copy(alpha = 0.5f),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -496,14 +769,9 @@ private fun previewAuthorityUser(
     roles = roles,
 )
 
-@Preview(
-    name = "Authority Drawer - CR (Warm Paper Light)",
-    showBackground = true,
-    widthDp = 390,
-    heightDp = 844,
-)
+@Preview(name = "Console Hub - CR (Light)", showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
-fun AuthorityDrawerCrLightPreview() {
+fun ConsoleHubCrLightPreview() {
     val user = previewAuthorityUser(
         type = UserType.STUDENT,
         roles = listOf(
@@ -518,88 +786,42 @@ fun AuthorityDrawerCrLightPreview() {
         ),
     )
     NoteKoiTheme(darkTheme = false) {
-        ModalDrawerSheet(
-            drawerContainerColor = MaterialTheme.colorScheme.surface,
-            modifier = Modifier.width(320.dp),
-        ) {
-            NoteKoiAuthorityDrawerContent(
-                sections = authoritySectionsFor(user),
-                activeDestination = AuthorityDestination.CR_UPLOAD_QUEUE,
-                pendingCounts = mapOf(
-                    AuthorityDestination.CR_UPLOAD_QUEUE to 4,
-                    AuthorityDestination.CR_STUDENT_VERIFICATION to 6,
-                    AuthorityDestination.CR_BATCH_REPORTS to 1,
-                ),
-                onSelectDestination = {},
-                onReturnToApp = {},
-            )
-        }
-    }
-}
-
-@Preview(
-    name = "Authority Drawer - Sub Admin (Pine Charcoal Dark)",
-    showBackground = true,
-    widthDp = 390,
-    heightDp = 844,
-)
-@Composable
-fun AuthorityDrawerSubAdminDarkPreview() {
-    val user = previewAuthorityUser(
-        type = UserType.STUDENT,
-        roles = listOf(
-            PublicRole(
-                id = "r2",
-                role = UserRoleType.SUB_ADMIN,
-                scope = RoleScope.COLLEGE,
-                college = EntityRef("c1", "Rajshahi College"),
+        ConsoleHubScreen(
+            sections = authoritySectionsFor(user),
+            activeDestination = null,
+            pendingCounts = mapOf(
+                AuthorityDestination.CR_UPLOAD_QUEUE to 4,
+                AuthorityDestination.CR_STUDENT_VERIFICATION to 6,
+                AuthorityDestination.CR_BATCH_REPORTS to 1,
             ),
-        ),
-    )
-    NoteKoiTheme(darkTheme = true) {
-        ModalDrawerSheet(
-            drawerContainerColor = MaterialTheme.colorScheme.surface,
-            modifier = Modifier.width(320.dp),
-        ) {
-            NoteKoiAuthorityDrawerContent(
-                sections = authoritySectionsFor(user),
-                activeDestination = AuthorityDestination.SUBADMIN_TEACHER_VERIFICATION,
-                pendingCounts = mapOf(
-                    AuthorityDestination.SUBADMIN_TEACHER_VERIFICATION to 2,
-                    AuthorityDestination.SUBADMIN_REPORTS to 3,
-                    AuthorityDestination.SUBADMIN_DELETIONS to 1,
-                ),
-                onSelectDestination = {},
-                onReturnToApp = {},
-            )
-        }
+            healthState = ConsoleHealthState(),
+            unreadNotificationCount = 2,
+            isRefreshing = false,
+            onRefresh = {},
+            onNotificationClick = {},
+            onSelectDestination = {},
+        )
     }
 }
 
-@Preview(
-    name = "Authority Drawer - Platform Admin (Warm Paper Light)",
-    showBackground = true,
-    widthDp = 390,
-    heightDp = 844,
-)
+@Preview(name = "Console Hub - Platform Admin (Dark)", showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
-fun AuthorityDrawerPlatformAdminLightPreview() {
+fun ConsoleHubPlatformAdminDarkPreview() {
     val user = previewAuthorityUser(
         type = UserType.PLATFORM_ADMIN,
         roles = emptyList(),
     )
-    NoteKoiTheme(darkTheme = false) {
-        ModalDrawerSheet(
-            drawerContainerColor = MaterialTheme.colorScheme.surface,
-            modifier = Modifier.width(320.dp),
-        ) {
-            NoteKoiAuthorityDrawerContent(
-                sections = authoritySectionsFor(user),
-                activeDestination = AuthorityDestination.ADMIN_HEALTH,
-                pendingCounts = emptyMap(),
-                onSelectDestination = {},
-                onReturnToApp = {},
-            )
-        }
+    NoteKoiTheme(darkTheme = true) {
+        ConsoleHubScreen(
+            sections = authoritySectionsFor(user),
+            activeDestination = null,
+            pendingCounts = emptyMap(),
+            healthState = ConsoleHealthState(isHealthy = true, statusText = "All systems operational"),
+            unreadNotificationCount = 1,
+            isRefreshing = false,
+            onRefresh = {},
+            onNotificationClick = {},
+            onSelectDestination = {},
+        )
     }
 }

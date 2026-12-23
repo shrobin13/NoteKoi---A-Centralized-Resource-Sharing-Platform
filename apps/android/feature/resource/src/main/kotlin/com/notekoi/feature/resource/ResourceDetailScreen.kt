@@ -69,7 +69,10 @@ import com.notekoi.core.ui.components.PickerOption
 import com.notekoi.core.ui.components.ProtectedBadge
 import com.notekoi.core.ui.components.SearchableMultiSelectSheet
 import com.notekoi.core.ui.theme.NoteKoiMonoStyle
+import com.notekoi.core.ui.components.NoteKoiSubScreenTopBar
 import com.notekoi.core.ui.theme.NoteKoiTheme
+import com.notekoi.core.ui.theme.NoteKoiViewerTheme
+import com.notekoi.core.ui.theme.NoteKoiViewerTokens
 import com.notekoi.core.ui.theme.noteKoiCardContainerColor
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -127,20 +130,10 @@ fun ResourceDetailScreen(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
-                title = { Text("Resource detail", style = MaterialTheme.typography.titleLarge) },
-                navigationIcon = {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                    ) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface,
-                ),
+            NoteKoiSubScreenTopBar(
+                title = "Resource detail",
+                onBack = onBack,
+                applyStatusBarPadding = true,
             )
         },
         containerColor = MaterialTheme.colorScheme.background,
@@ -1058,6 +1051,7 @@ fun InAppDocumentViewerScreen(
     val totalPages = pfdAndRenderer?.second?.pageCount ?: 1
     var currentPage by remember(viewer.previewFile) { mutableIntStateOf(1) }
 
+    val viewerColors = NoteKoiViewerTokens.colors
     InAppDocumentViewerChrome(
         title = viewer.title,
         courseCode = viewer.courseCode,
@@ -1077,8 +1071,8 @@ fun InAppDocumentViewerScreen(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = Color(0xFF1A1F1A),
-                        border = BorderStroke(1.dp, Color(0xFF2E332E)),
+                        color = viewerColors.surface,
+                        border = BorderStroke(1.dp, viewerColors.surfaceBorder),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
@@ -1089,18 +1083,18 @@ fun InAppDocumentViewerScreen(
                             Icon(
                                 Icons.Outlined.Description,
                                 contentDescription = null,
-                                tint = Color(0xFF89D6A8),
+                                tint = viewerColors.accent,
                                 modifier = Modifier.size(48.dp),
                             )
                             Text(
                                 text = viewer.title,
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = Color(0xFFEFF2ED),
+                                color = viewerColors.onSurface,
                             )
                             Text(
                                 text = "${viewer.courseCode} • v${viewer.versionNo} • Office document ready",
                                 style = NoteKoiMonoStyle.copy(fontSize = 12.sp),
-                                color = Color(0xFFB0B5AF),
+                                color = viewerColors.onSurfaceMuted,
                             )
                             Button(
                                 onClick = { onOpenExternalOffice(viewer.externalOfficeUri, viewer.mimeType) },
@@ -1113,10 +1107,10 @@ fun InAppDocumentViewerScreen(
                                 OutlinedButton(
                                     onClick = onSaveOffline,
                                     shape = RoundedCornerShape(999.dp),
-                                    border = BorderStroke(1.dp, Color(0xFF4F554F)),
+                                    border = BorderStroke(1.dp, viewerColors.controlBorder),
                                     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
                                 ) {
-                                    Text("Save offline", color = Color(0xFFEFF2ED), fontWeight = FontWeight.Bold)
+                                    Text("Save offline", color = viewerColors.onSurface, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -1179,7 +1173,7 @@ fun InAppDocumentViewerScreen(
                                     translationY = offsetY,
                                 ),
                         )
-                    } ?: CircularProgressIndicator(color = Color(0xFF89D6A8))
+                    } ?: CircularProgressIndicator(color = viewerColors.accent)
                     if (viewer.isProtected && userEmail.isNotBlank()) {
                         ViewerIdentityWatermark(userEmail = userEmail)
                     }
@@ -1248,7 +1242,7 @@ fun InAppDocumentViewerScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .background(Color(0xFFFAF9F5), RoundedCornerShape(12.dp))
+                                    .background(viewerColors.pagePaper, RoundedCornerShape(12.dp))
                                     .padding(6.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -1278,7 +1272,7 @@ fun InAppDocumentViewerScreen(
             }
             else -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("Unable to render document", color = Color(0xFFEFF2ED))
+                    Text("Unable to render document", color = viewerColors.onSurface)
                 }
             }
         }
@@ -1314,14 +1308,16 @@ internal fun InAppDocumentViewerChrome(
     onClose: () -> Unit,
     content: @Composable () -> Unit,
 ) {
+    NoteKoiViewerTheme {
+    val viewerColors = NoteKoiViewerTokens.colors
     Scaffold(
-        containerColor = Color(0xFF101310),
+        containerColor = viewerColors.background,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color(0xFF1A1F1A),
-                    titleContentColor = Color(0xFFEFF2ED),
-                    navigationIconContentColor = Color(0xFFEFF2ED),
+                    containerColor = viewerColors.surface,
+                    titleContentColor = viewerColors.onSurface,
+                    navigationIconContentColor = viewerColors.onSurface,
                 ),
                 title = {
                     Column {
@@ -1334,7 +1330,7 @@ internal fun InAppDocumentViewerChrome(
                         Text(
                             text = "$courseCode • v$versionNo • Page $currentPage / ${totalPages.coerceAtLeast(1)}",
                             style = NoteKoiMonoStyle.copy(fontSize = 12.sp),
-                            color = Color(0xFFB0B5AF),
+                            color = viewerColors.onSurfaceMuted,
                         )
                     }
                 },
@@ -1355,14 +1351,14 @@ internal fun InAppDocumentViewerChrome(
                             Icon(
                                 Icons.Outlined.Download,
                                 contentDescription = "Save offline",
-                                tint = Color(0xFF89D6A8),
+                                tint = viewerColors.accent,
                             )
                         }
                     }
                     if (isProtected) {
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = Color(0xFF4F378B),
+                            color = viewerColors.protectedBadgeBg,
                             modifier = Modifier.padding(end = 12.dp),
                         ) {
                             Row(
@@ -1373,13 +1369,13 @@ internal fun InAppDocumentViewerChrome(
                                 Icon(
                                     Icons.Outlined.Lock,
                                     contentDescription = null,
-                                    tint = Color(0xFFE9DDFF),
+                                    tint = viewerColors.protectedBadgeFg,
                                     modifier = Modifier.size(14.dp),
                                 )
                                 Text(
                                     text = "No export",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = Color(0xFFE9DDFF),
+                                    color = viewerColors.protectedBadgeFg,
                                 )
                             }
                         }
@@ -1395,8 +1391,8 @@ internal fun InAppDocumentViewerChrome(
         ) {
             if (isProtected) {
                 Surface(
-                    color = Color(0xFFE9DDFF),
-                    contentColor = Color(0xFF22095D),
+                    color = viewerColors.protectedBannerBg,
+                    contentColor = viewerColors.protectedBannerFg,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -1409,14 +1405,14 @@ internal fun InAppDocumentViewerChrome(
                         Icon(
                             Icons.Outlined.Security,
                             contentDescription = null,
-                            tint = Color(0xFF22095D),
+                            tint = viewerColors.protectedBannerFg,
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = "FLAG_SECURE • Encrypted AES-256-GCM • Screenshots blocked",
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = Color(0xFF22095D),
+                            color = viewerColors.protectedBannerFg,
                         )
                     }
                 }
@@ -1431,8 +1427,8 @@ internal fun InAppDocumentViewerChrome(
             }
 
             Surface(
-                color = Color(0xFF1A1F1A),
-                border = BorderStroke(1.dp, Color(0xFF2E332E)),
+                color = viewerColors.surface,
+                border = BorderStroke(1.dp, viewerColors.surfaceBorder),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -1443,30 +1439,38 @@ internal fun InAppDocumentViewerChrome(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Icon(
                             imageVector = if (isOfflineSaved) Icons.Outlined.CheckCircle else Icons.Outlined.CloudQueue,
                             contentDescription = null,
-                            tint = Color(0xFF89D6A8),
+                            tint = viewerColors.accent,
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
                             text = if (isOfflineSaved) "Saved offline" else "Streaming preview",
                             style = MaterialTheme.typography.labelMedium,
-                            color = Color(0xFFEFF2ED),
+                            color = viewerColors.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
+
+                    Spacer(Modifier.width(12.dp))
 
                     Text(
                         text = "Page $currentPage of ${totalPages.coerceAtLeast(1)}",
                         style = NoteKoiMonoStyle.copy(fontSize = 12.sp),
-                        color = Color(0xFFB0B5AF),
+                        color = viewerColors.onSurfaceMuted,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
             }
         }
+    }
     }
 }
 
@@ -2219,7 +2223,8 @@ fun ResourceDetailStudentDarkPreview() {
 @Composable
 fun InAppDocumentViewerProtectedPreview() {
     NoteKoiTheme(darkTheme = true) {
-        InAppDocumentViewerChrome(
+        val viewerColors = NoteKoiViewerTokens.colors
+    InAppDocumentViewerChrome(
             title = "Graph Algorithms — Sir's Slides",
             courseCode = "CSE-3101",
             versionNo = 2,
@@ -2234,13 +2239,13 @@ fun InAppDocumentViewerProtectedPreview() {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(16.dp)
-                    .background(Color(0xFFFAF9F5), RoundedCornerShape(12.dp)),
+                    .background(NoteKoiViewerTokens.colors.pagePaper, RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = "Page 2 rendered via PdfRenderer",
                     style = MaterialTheme.typography.bodyLarge,
-                    color = Color(0xFF1F241F),
+                    color = NoteKoiViewerTokens.colors.pageInk,
                 )
                 ViewerIdentityWatermark(userEmail = "student@notekoi.com")
             }

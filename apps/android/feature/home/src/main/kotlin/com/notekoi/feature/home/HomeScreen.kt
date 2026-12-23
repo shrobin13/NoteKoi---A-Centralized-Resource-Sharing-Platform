@@ -2,25 +2,60 @@ package com.notekoi.feature.home
 
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.FactCheck
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material3.*
+import androidx.compose.material.icons.outlined.AdminPanelSettings
+import androidx.compose.material.icons.outlined.AutoStories
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.CloudUpload
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.HourglassTop
+import androidx.compose.material.icons.outlined.SyncProblem
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -30,18 +65,37 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.notekoi.core.auth.SessionManager
 import com.notekoi.core.auth.SessionState
+import com.notekoi.core.database.DownloadedFileDao
 import com.notekoi.core.database.ReadingProgressDao
 import com.notekoi.core.database.ReadingProgressEntity
+import com.notekoi.core.model.AccountStatus
+import com.notekoi.core.model.EntityRef
+import com.notekoi.core.model.MeResponse
 import com.notekoi.core.model.ProfileVerificationStatus
+import com.notekoi.core.model.PublicRole
+import com.notekoi.core.model.RoleScope
+import com.notekoi.core.model.SemesterCourseItem
+import com.notekoi.core.model.UserProfileView
 import com.notekoi.core.model.UserRoleType
 import com.notekoi.core.model.UserType
+import com.notekoi.core.network.ApiErrorMapper
 import com.notekoi.core.network.NoteKoiApi
-import com.notekoi.core.ui.components.NoteKoiActionStatusCard
+import com.notekoi.core.ui.components.BookHeader
+import com.notekoi.core.ui.components.ContinueCard
+import com.notekoi.core.ui.components.ContinueCardData
+import com.notekoi.core.ui.components.NoteKoiCompactRetryRow
 import com.notekoi.core.ui.components.NoteKoiContinueReadingCard
 import com.notekoi.core.ui.components.NoteKoiCourseCard
+import com.notekoi.core.ui.components.NoteKoiInlineStateCard
+import com.notekoi.core.ui.components.NoteKoiSectionState
+import com.notekoi.core.ui.components.SegmentedSummaryCard
+import com.notekoi.core.ui.components.SegmentedSummaryData
 import com.notekoi.core.ui.theme.LocalNoteKoiColors
 import com.notekoi.core.ui.theme.NoteKoiTheme
+import com.notekoi.core.ui.theme.NoteKoiTokens
 import com.notekoi.feature.upload.UploadWorker
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -58,7 +112,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.IOException
 import javax.inject.Inject
+
+internal const val STUDENT_COURSE_PREVIEW_LIMIT = 6
 
 data class FailedUploadBanner(
     val title: String,
@@ -81,26 +138,244 @@ data class HomeCourseItem(
     val name: String,
     val teacherOrDept: String,
     val fileCount: Int,
-)
-
-data class HomeActivityItem(
-    val title: String,
-    val meta: String,
+    val rawCourse: SemesterCourseItem? = null,
 )
 
 data class HomeUiState(
     val isLoading: Boolean = false,
     val isRefreshing: Boolean = false,
     val semesterTitle: String = "Current semester courses",
+    val semesterName: String = "This semester",
     val courses: List<HomeCourseItem> = emptyList(),
-    val activities: List<HomeActivityItem> = emptyList(),
-    val crPendingUploadsCount: Int = 0,
-    val crPendingStudentsCount: Int = 0,
-    val subAdminPendingTeachersCount: Int = 0,
-    val subAdminPendingReportsCount: Int = 0,
-    val subAdminPendingDeletionsCount: Int = 0,
-    val isSystemHealthy: Boolean? = null,
+    val coursesState: NoteKoiSectionState<List<HomeCourseItem>> = NoteKoiSectionState.Loading,
+    /** Set only when a network request fails; cleared automatically after a successful call. */
+    val hasNetworkFailure: Boolean = false,
 )
+
+// =============================================================================
+// Typed Section Model (scalable for new sections and roles)
+// =============================================================================
+
+sealed interface HomeSection {
+    val key: String
+
+    data class ActiveUpload(val banner: ActiveUploadBanner) : HomeSection {
+        override val key: String = "active_upload_${banner.id}"
+    }
+
+    data object NetworkOfflineBanner : HomeSection {
+        override val key: String = "status_network_offline"
+    }
+
+    data class FailedUpload(val banner: FailedUploadBanner) : HomeSection {
+        override val key: String = "status_failed_upload"
+    }
+
+    data class VerificationRejected(val reason: String) : HomeSection {
+        override val key: String = "status_verification_rejected"
+    }
+
+    data class VerificationPending(val isTeacher: Boolean) : HomeSection {
+        override val key: String = "status_verification_pending"
+    }
+
+    data class HeroHeader(
+        val greeting: String,
+        val subtitle: String,
+        val isAdminTone: Boolean,
+        val primaryTabLabel: String,
+        val primaryCount: Int?,
+        val primaryDescription: String,
+        val savedOfflineCount: Int,
+        val showPrimaryCount: Boolean,
+        val isCoursesLoading: Boolean,
+        val coursesError: NoteKoiSectionState.Error?,
+    ) : HomeSection {
+        override val key: String = "hero_header"
+    }
+
+    /** At most one compact urgent-count row on Home linking directly to Console. */
+    data class UrgentConsoleRow(
+        val pendingCount: Int,
+        val scopeLabel: String,
+    ) : HomeSection {
+        override val key: String = "urgent_console_row"
+    }
+
+    data class ContinueReading(
+        val items: List<ReadingProgressEntity>,
+    ) : HomeSection {
+        override val key: String = "continue_reading"
+    }
+
+    data class CoursesPreview(
+        val title: String,
+        val state: NoteKoiSectionState<List<HomeCourseItem>>,
+        val totalCount: Int,
+        val hasMore: Boolean,
+    ) : HomeSection {
+        override val key: String = "courses_preview"
+    }
+}
+
+fun hasAuthorityRole(user: MeResponse?): Boolean {
+    if (user == null) return false
+    val roleTypes = user.roles.map { it.role }
+    return user.type == UserType.PLATFORM_ADMIN ||
+        UserRoleType.PLATFORM_ADMIN in roleTypes ||
+        UserRoleType.SUB_ADMIN in roleTypes ||
+        UserRoleType.CR in roleTypes ||
+        UserRoleType.CO_CR in roleTypes
+}
+
+fun isStudentOnlyUser(user: MeResponse?): Boolean {
+    if (user == null) return false
+    return user.type == UserType.STUDENT && !hasAuthorityRole(user)
+}
+
+internal fun shouldLoadCoursesFor(user: MeResponse): Boolean {
+    val roles = user.roles.map { it.role }
+    val isPlatformAdmin = user.type == UserType.PLATFORM_ADMIN || UserRoleType.PLATFORM_ADMIN in roles
+    val isSubAdmin = UserRoleType.SUB_ADMIN in roles
+    val isTeacher = user.type == UserType.TEACHER
+    val isCr = UserRoleType.CR in roles || UserRoleType.CO_CR in roles
+    // Load linked courses for any Teacher (including Teacher + Sub-Admin),
+    // and semester courses for Students and CRs (not pure Platform Admin / non-teacher Sub-Admin).
+    return isTeacher || isCr || (!isPlatformAdmin && !isSubAdmin)
+}
+
+internal fun homeSectionsFor(
+    session: SessionState,
+    uiState: HomeUiState,
+    recent: List<ReadingProgressEntity>,
+    savedOfflineCount: Int,
+    failedUpload: FailedUploadBanner?,
+    activeUploads: List<ActiveUploadBanner>,
+    urgentReviewCount: Int = 0,
+): List<HomeSection> = buildList {
+    val auth = session as? SessionState.Authenticated
+    val user = auth?.user
+    val roles = user?.roles?.map { it.role }.orEmpty()
+    val isPlatformAdmin = user?.type == UserType.PLATFORM_ADMIN || UserRoleType.PLATFORM_ADMIN in roles
+    val isSubAdmin = UserRoleType.SUB_ADMIN in roles
+    val isTeacher = user?.type == UserType.TEACHER
+    val isAuthority = hasAuthorityRole(user)
+    val verificationStatus = user?.profile?.verificationStatus
+    val isActive = isPlatformAdmin || verificationStatus == null || verificationStatus == ProfileVerificationStatus.ACTIVE
+    val loadCourses = user != null && shouldLoadCoursesFor(user) && isActive
+
+    // 1. Unified Hero Header ALWAYS sits first at the top edge behind the status bar.
+    val firstName = user?.name?.trim()?.split(" ")?.firstOrNull().orEmpty()
+    val greeting = if (firstName.isNotBlank()) "Hi, $firstName" else "Welcome back"
+    val profile = user?.profile
+    val subtitle = when {
+        isPlatformAdmin -> "Platform Admin · Global"
+        isSubAdmin && isTeacher -> listOfNotNull("Teacher · Sub Admin", profile?.college?.name).joinToString(" · ")
+        isSubAdmin -> listOfNotNull("Sub Admin", profile?.college?.name).joinToString(" · ")
+        isTeacher -> listOfNotNull("Teacher", profile?.college?.name).joinToString(" · ")
+        else -> listOfNotNull(
+            profile?.department?.name?.takeIf { it.isNotBlank() },
+            profile?.session?.name?.takeIf { it.isNotBlank() },
+            profile?.college?.name?.takeIf { it.isNotBlank() },
+        ).joinToString(" · ").ifBlank { "Your courses and saved notes" }
+    }
+
+    val readyCourses = (uiState.coursesState as? NoteKoiSectionState.Ready)?.data
+    val courseCount = readyCourses?.size
+    val primaryTabLabel = when {
+        isTeacher -> "My courses"
+        loadCourses -> uiState.semesterName
+        else -> "Library"
+    }
+    val primaryDescription = when {
+        isTeacher -> {
+            val count = courseCount ?: 0
+            if (count == 1) "linked course" else "linked courses"
+        }
+        loadCourses -> {
+            val count = courseCount ?: 0
+            val word = if (count == 1) "course" else "courses"
+            "$word in ${uiState.semesterName}"
+        }
+        else -> "Browse courses, notes, and slides"
+    }
+
+    add(
+        HomeSection.HeroHeader(
+            greeting = greeting,
+            subtitle = subtitle,
+            isAdminTone = isPlatformAdmin || isSubAdmin,
+            primaryTabLabel = primaryTabLabel,
+            primaryCount = courseCount,
+            primaryDescription = primaryDescription,
+            savedOfflineCount = savedOfflineCount,
+            showPrimaryCount = loadCourses,
+            isCoursesLoading = loadCourses && uiState.coursesState is NoteKoiSectionState.Loading,
+            coursesError = if (loadCourses) uiState.coursesState as? NoteKoiSectionState.Error else null,
+        ),
+    )
+
+    // 2. At most ONE slim status row directly under the summary card, by strict priority:
+    //    Rejected -> Pending -> Offline -> Upload (failed before active).
+    when {
+        verificationStatus == ProfileVerificationStatus.REJECTED -> add(
+            HomeSection.VerificationRejected(
+                user.profile?.rejectedReason?.takeIf { it.isNotBlank() }
+                    ?: "Update your details and resubmit.",
+            ),
+        )
+        verificationStatus == ProfileVerificationStatus.PENDING_VERIFICATION -> add(
+            HomeSection.VerificationPending(isTeacher = isTeacher),
+        )
+        uiState.hasNetworkFailure -> add(HomeSection.NetworkOfflineBanner)
+        failedUpload != null -> add(HomeSection.FailedUpload(failedUpload))
+        activeUploads.isNotEmpty() -> add(HomeSection.ActiveUpload(activeUploads.last()))
+    }
+
+    // 3. At most ONE urgent-count row linking directly to Console (queues & counts live ONLY in Console)
+    if (isAuthority && isActive && !uiState.hasNetworkFailure &&
+        failedUpload == null &&
+        verificationStatus != ProfileVerificationStatus.REJECTED &&
+        verificationStatus != ProfileVerificationStatus.PENDING_VERIFICATION
+    ) {
+        val scopeLabel = when {
+            isPlatformAdmin -> "Platform Admin"
+            isSubAdmin -> "Sub Admin Console"
+            else -> "CR Controls"
+        }
+        add(
+            HomeSection.UrgentConsoleRow(
+                pendingCount = urgentReviewCount.coerceAtLeast(0),
+                scopeLabel = scopeLabel,
+            ),
+        )
+    }
+
+    // 4. Continue reading
+    add(HomeSection.ContinueReading(items = recent))
+
+    // 5. Courses preview (for Students, CRs, and Teachers including Teacher + Sub-Admin)
+    if (loadCourses) {
+        val previewState = when (val cs = uiState.coursesState) {
+            is NoteKoiSectionState.Ready -> NoteKoiSectionState.Ready(cs.data.take(STUDENT_COURSE_PREVIEW_LIMIT))
+            else -> cs
+        }
+        val totalCourses = readyCourses?.size ?: uiState.courses.size
+        val sectionTitle = if (isTeacher) "My linked courses" else uiState.semesterTitle
+        add(
+            HomeSection.CoursesPreview(
+                title = sectionTitle,
+                state = previewState,
+                totalCount = totalCourses,
+                hasMore = totalCourses > STUDENT_COURSE_PREVIEW_LIMIT,
+            ),
+        )
+    }
+}
+
+// =============================================================================
+// ViewModel
+// =============================================================================
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(
@@ -108,6 +383,7 @@ class HomeViewModel @Inject constructor(
     private val sessionManager: SessionManager,
     private val api: NoteKoiApi,
     readingProgressDao: ReadingProgressDao,
+    downloadedFileDao: DownloadedFileDao,
 ) : ViewModel() {
     private val workManager = WorkManager.getInstance(context)
 
@@ -122,6 +398,10 @@ class HomeViewModel @Inject constructor(
             else readingProgressDao.observeRecent(userId)
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val savedOfflineCount: StateFlow<Int> = downloadedFileDao.observeAll()
+        .map { it.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     val failedUpload: StateFlow<FailedUploadBanner?> = workManager
         .getWorkInfosByTagFlow(UploadWorker.TAG_UPLOAD)
@@ -161,12 +441,130 @@ class HomeViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
-    fun loadDashboard(isRefresh: Boolean = false) {
+    fun retryCourses() {
         val currentSession = sessionManager.state.value as? SessionState.Authenticated ?: return
-        if (currentSession.isOffline) {
-            _uiState.update { it.copy(isLoading = false, isRefreshing = false) }
+        loadCoursesIndependently(currentSession.user)
+    }
+
+    private fun loadCoursesIndependently(user: MeResponse) {
+        val roles = user.roles.map { it.role }
+        val isPlatformAdmin = user.type == UserType.PLATFORM_ADMIN || UserRoleType.PLATFORM_ADMIN in roles
+        val isTeacher = user.type == UserType.TEACHER
+        val isActive = isPlatformAdmin || user.profile?.verificationStatus == null ||
+            user.profile?.verificationStatus == ProfileVerificationStatus.ACTIVE
+
+        if (!shouldLoadCoursesFor(user)) {
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    isRefreshing = false,
+                    courses = emptyList(),
+                    coursesState = NoteKoiSectionState.Empty(
+                        title = "No courses pinned",
+                        message = "Browse all courses from Library.",
+                        actionLabel = "Library",
+                    ),
+                )
+            }
             return
         }
+
+        if (!isActive) {
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    isRefreshing = false,
+                    courses = emptyList(),
+                    coursesState = NoteKoiSectionState.Empty(
+                        title = "Verification required",
+                        message = "Courses unlock once your account is verified.",
+                    ),
+                )
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(coursesState = NoteKoiSectionState.Loading) }
+            val result = runCatching {
+                if (isTeacher) {
+                    "My linked courses" to api.listTeacherCourses().data
+                } else {
+                    val semesters = api.listSemesters().data
+                    val firstSem = semesters.firstOrNull()
+                    if (firstSem != null) {
+                        val detail = api.getSemesterDetail(firstSem.id).data
+                        firstSem.name to detail.courses
+                    } else {
+                        "This semester" to emptyList()
+                    }
+                }
+            }
+            result.onSuccess { (semesterName, rawCourses) ->
+                val mapped = rawCourses.map { c ->
+                    HomeCourseItem(
+                        id = c.id,
+                        code = c.department ?: "COURSE",
+                        name = c.displayName(),
+                        teacherOrDept = if (isTeacher) {
+                            c.semesterName ?: c.departmentName ?: "Linked course"
+                        } else {
+                            c.teacherNames.joinToString(", ")
+                                .ifBlank { c.departmentName ?: "Catalog course" }
+                        },
+                        fileCount = c.fileCount,
+                        rawCourse = c,
+                    )
+                }
+                val title = if (isTeacher || semesterName.endsWith("courses", ignoreCase = true)) {
+                    semesterName
+                } else {
+                    "$semesterName courses"
+                }
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        isRefreshing = false,
+                        hasNetworkFailure = false,
+                        semesterName = semesterName,
+                        semesterTitle = title,
+                        courses = mapped,
+                        coursesState = if (mapped.isEmpty()) {
+                            NoteKoiSectionState.Empty(
+                                title = "No courses yet",
+                                message = if (isTeacher) {
+                                    "Link the courses you teach from Library."
+                                } else {
+                                    "Courses for $semesterName will appear here once added."
+                                },
+                                actionLabel = "Library",
+                            )
+                        } else {
+                            NoteKoiSectionState.Ready(mapped)
+                        },
+                    )
+                }
+            }.onFailure { err ->
+                val mappedErr = ApiErrorMapper.fromThrowable(err)
+                val isNetwork = err is IOException
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        isRefreshing = false,
+                        hasNetworkFailure = isNetwork,
+                        coursesState = NoteKoiSectionState.Error(
+                            title = if (isNetwork) "No connection" else "Couldn't load courses",
+                            message = mappedErr.message,
+                            retryLabel = "Retry",
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun loadDashboard(isRefresh: Boolean = false) {
+        val currentSession = sessionManager.state.value as? SessionState.Authenticated ?: return
 
         viewModelScope.launch {
             _uiState.update {
@@ -174,171 +572,20 @@ class HomeViewModel @Inject constructor(
             }
 
             if (isRefresh) {
-                runCatching { api.me().data }.onSuccess { freshUser ->
-                    sessionManager.updateUser(freshUser)
-                }
+                runCatching { api.me().data }
+                    .onSuccess { freshUser ->
+                        sessionManager.updateUser(freshUser)
+                        _uiState.update { it.copy(hasNetworkFailure = false) }
+                    }
+                    .onFailure { err ->
+                        if (err is IOException) {
+                            _uiState.update { it.copy(hasNetworkFailure = true) }
+                        }
+                    }
             }
 
             val latestUser = (sessionManager.state.value as? SessionState.Authenticated)?.user ?: currentSession.user
-            val roles = latestUser.roles.map { it.role }
-            val isPlatformAdmin = latestUser.type == UserType.PLATFORM_ADMIN
-            val isSubAdmin = UserRoleType.SUB_ADMIN in roles
-            val isCr = UserRoleType.CR in roles || UserRoleType.CO_CR in roles
-            val isTeacher = latestUser.type == UserType.TEACHER
-            val isActive = isPlatformAdmin || latestUser.profile?.verificationStatus == ProfileVerificationStatus.ACTIVE
-
-            coroutineScope {
-                val crUploadsDeferred = if (isCr && isActive) {
-                    async { runCatching { api.listModerationQueue() }.getOrNull()?.let { it.meta?.total ?: it.data.size } ?: 0 }
-                } else null
-                val crStudentsDeferred = if (isCr && isActive) {
-                    async { runCatching { api.listPendingStudents() }.getOrNull()?.let { it.meta?.total ?: it.data.size } ?: 0 }
-                } else null
-
-                val subTeachersDeferred = if (isSubAdmin && isActive) {
-                    async { runCatching { api.listPendingTeachers() }.getOrNull() }
-                } else null
-                val subReportsDeferred = if (isSubAdmin && isActive) {
-                    async { runCatching { api.listReports() }.getOrNull() }
-                } else null
-                val subDeletionsDeferred = if (isSubAdmin && isActive) {
-                    async { runCatching { api.listDeletionRequests() }.getOrNull() }
-                } else null
-                val subRolesDeferred: kotlinx.coroutines.Deferred<List<com.notekoi.core.network.RoleAssignmentItem>>? =
-                    if (isSubAdmin && isActive) {
-                        async { runCatching { api.listRoles().data }.getOrDefault(emptyList()) }
-                    } else null
-
-                val healthDeferred = if (isPlatformAdmin) {
-                    async {
-                        runCatching {
-                            val body = api.health().string()
-                            body.contains("OK", ignoreCase = true) || body.contains("true", ignoreCase = true)
-                        }.getOrNull()
-                    }
-                } else null
-                val auditLogsDeferred: kotlinx.coroutines.Deferred<List<com.notekoi.core.network.AuditLogItem>>? =
-                    if (isPlatformAdmin) {
-                        async { runCatching { api.listAuditLogs(page = 1, pageSize = 5).data }.getOrDefault(emptyList()) }
-                    } else null
-
-                val teacherCoursesDeferred: kotlinx.coroutines.Deferred<List<com.notekoi.core.model.SemesterCourseItem>>? =
-                    if (isTeacher && isActive && !isSubAdmin) {
-                        async { runCatching { api.listTeacherCourses().data }.getOrDefault(emptyList()) }
-                    } else null
-                val studentCoursesDeferred: kotlinx.coroutines.Deferred<Pair<String, List<com.notekoi.core.model.SemesterCourseItem>>>? =
-                    if (!isTeacher && !isSubAdmin && !isPlatformAdmin && isActive) {
-                        async {
-                            runCatching {
-                                val semesters = api.listSemesters().data
-                                val firstSem = semesters.firstOrNull()
-                                if (firstSem != null) {
-                                    val detail = api.getSemesterDetail(firstSem.id).data
-                                    firstSem.name to detail.courses
-                                } else {
-                                    "Semester courses" to emptyList()
-                                }
-                            }.getOrDefault("Semester courses" to emptyList())
-                        }
-                    } else null
-
-                val crUploads = crUploadsDeferred?.await() ?: 0
-                val crStudents = crStudentsDeferred?.await() ?: 0
-
-                val subTeachersEnv = subTeachersDeferred?.await()
-                val subReportsEnv = subReportsDeferred?.await()
-                val subDeletionsEnv = subDeletionsDeferred?.await()
-                val subRoles = subRolesDeferred?.await().orEmpty()
-
-                val isHealthy = healthDeferred?.await()
-                val auditLogs = auditLogsDeferred?.await().orEmpty()
-
-                val teacherCourses = teacherCoursesDeferred?.await().orEmpty()
-                val studentCoursesPair = studentCoursesDeferred?.await()
-
-                val mappedCourses = when {
-                    isTeacher -> teacherCourses.map { c ->
-                        HomeCourseItem(
-                            id = c.id,
-                            code = c.department ?: "COURSE",
-                            name = c.displayName(),
-                            teacherOrDept = c.semesterName ?: c.departmentName ?: "Linked course",
-                            fileCount = c.fileCount,
-                        )
-                    }
-                    studentCoursesPair != null -> studentCoursesPair.second.map { c ->
-                        HomeCourseItem(
-                            id = c.id,
-                            code = c.department ?: "COURSE",
-                            name = c.displayName(),
-                            teacherOrDept = c.teacherNames.joinToString(", ")
-                                .ifBlank { c.departmentName ?: "Catalog course" },
-                            fileCount = c.fileCount,
-                        )
-                    }
-                    else -> emptyList()
-                }
-
-                val mappedActivities = when {
-                    isPlatformAdmin -> auditLogs.map { log ->
-                        HomeActivityItem(
-                            title = log.action.replace("_", " "),
-                            meta = listOfNotNull(
-                                log.targetType ?: log.entityType,
-                                log.justification,
-                                log.createdAt.take(10),
-                            ).filter { it.isNotBlank() }.joinToString(" • "),
-                        )
-                    }
-                    isSubAdmin -> buildList {
-                        subTeachersEnv?.data?.take(2)?.forEach { t ->
-                            add(
-                                HomeActivityItem(
-                                    title = "Teacher pending: ${t.name}",
-                                    meta = "${t.email} • Awaiting verification",
-                                ),
-                            )
-                        }
-                        subReportsEnv?.data?.take(2)?.forEach { r ->
-                            add(
-                                HomeActivityItem(
-                                    title = "Report: ${r.resource?.title ?: "Resource"}",
-                                    meta = r.reason,
-                                ),
-                            )
-                        }
-                        subRoles.take(2).forEach { role ->
-                            add(
-                                HomeActivityItem(
-                                    title = "${role.role.name}: ${role.name}",
-                                    meta = listOfNotNull(role.department?.name, role.session?.name)
-                                        .joinToString(" · ")
-                                        .ifBlank { role.scope },
-                                ),
-                            )
-                        }
-                    }
-                    else -> emptyList()
-                }
-
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        isRefreshing = false,
-                        semesterTitle = studentCoursesPair?.first?.let { name ->
-                        if (name.endsWith("courses", ignoreCase = true)) name else "$name courses"
-                    } ?: it.semesterTitle,
-                        courses = mappedCourses,
-                        activities = mappedActivities,
-                        crPendingUploadsCount = crUploads,
-                        crPendingStudentsCount = crStudents,
-                        subAdminPendingTeachersCount = subTeachersEnv?.let { env -> env.meta?.total ?: env.data.size } ?: 0,
-                        subAdminPendingReportsCount = subReportsEnv?.let { env -> env.meta?.total ?: env.data.size } ?: 0,
-                        subAdminPendingDeletionsCount = subDeletionsEnv?.let { env -> env.meta?.total ?: env.data.size } ?: 0,
-                        isSystemHealthy = isHealthy,
-                    )
-                }
-            }
+            loadCoursesIndependently(latestUser)
         }
     }
 
@@ -360,26 +607,36 @@ class HomeViewModel @Inject constructor(
     }
 }
 
+// =============================================================================
+// Screen & Section-Driven Renderer
+// =============================================================================
+
 @Composable
 fun HomeScreen(
     onOpenSavedOffline: () -> Unit,
     onOpenResubmit: () -> Unit,
     onOpenResource: (String) -> Unit,
     onOpenLibrary: () -> Unit,
-    onOpenReview: () -> Unit = {},
-    onOpenAdmin: () -> Unit = {},
+    onOpenCourse: (SemesterCourseItem) -> Unit = { onOpenLibrary() },
+    onOpenInbox: () -> Unit = {},
+    unreadNotificationCount: Int = 0,
+    urgentReviewCount: Int = 0,
+    onOpenConsole: () -> Unit = {},
+    onOpenReview: () -> Unit = onOpenConsole,
+    onOpenAdmin: () -> Unit = onOpenConsole,
+    onRefreshBadges: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val session by viewModel.session.collectAsStateWithLifecycle()
     val recent by viewModel.recentReading.collectAsStateWithLifecycle()
+    val savedOfflineCount by viewModel.savedOfflineCount.collectAsStateWithLifecycle()
     val failedUpload by viewModel.failedUpload.collectAsStateWithLifecycle()
     val activeUploads by viewModel.activeUploads.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     val authUser = (session as? SessionState.Authenticated)?.user
-    val isOffline = (session as? SessionState.Authenticated)?.isOffline == true
 
-    LaunchedEffect(authUser?.id, authUser?.profile?.verificationStatus, authUser?.roles, isOffline) {
+    LaunchedEffect(authUser?.id, authUser?.profile?.verificationStatus, authUser?.roles) {
         viewModel.loadDashboard(isRefresh = false)
     }
 
@@ -387,17 +644,27 @@ fun HomeScreen(
         session = session,
         uiState = uiState,
         recent = recent,
+        savedOfflineCount = savedOfflineCount,
         failedUpload = failedUpload,
-        activeUploads = activeUploads,
-        onRefresh = { viewModel.loadDashboard(isRefresh = true) },
+        unreadNotificationCount = unreadNotificationCount,
+        urgentReviewCount = urgentReviewCount,
+        onRefresh = {
+            viewModel.loadDashboard(isRefresh = true)
+            onRefreshBadges()
+        },
+        onRetryCourses = { viewModel.retryCourses() },
         onOpenSavedOffline = onOpenSavedOffline,
         onOpenResubmit = onOpenResubmit,
         onOpenResource = onOpenResource,
         onOpenLibrary = onOpenLibrary,
+        onOpenCourse = onOpenCourse,
+        onOpenInbox = onOpenInbox,
+        onOpenConsole = onOpenConsole,
         onOpenReview = onOpenReview,
         onOpenAdmin = onOpenAdmin,
         onRetryUpload = { viewModel.retryUpload(it) },
         onDismissFailedUpload = viewModel::dismissFailedUpload,
+        activeUploads = activeUploads,
         onCancelUpload = viewModel::cancelUpload,
     )
 }
@@ -419,15 +686,44 @@ fun HomeContent(
     onRetryUpload: (FailedUploadBanner) -> Unit,
     onDismissFailedUpload: () -> Unit,
     modifier: Modifier = Modifier,
+    savedOfflineCount: Int = 0,
+    unreadNotificationCount: Int = 0,
+    urgentReviewCount: Int = 0,
+    onOpenConsole: () -> Unit = onOpenReview,
+    onRetryCourses: () -> Unit = onRefresh,
+    onOpenCourse: (SemesterCourseItem) -> Unit = { onOpenLibrary() },
+    onOpenInbox: () -> Unit = {},
     activeUploads: List<ActiveUploadBanner> = emptyList(),
     onCancelUpload: (java.util.UUID) -> Unit = {},
 ) {
-    val auth = session as? SessionState.Authenticated
-    val roles = auth?.user?.roles?.map { it.role } ?: emptyList()
-    val isPlatformAdmin = auth?.user?.type == UserType.PLATFORM_ADMIN
-    val isSubAdmin = UserRoleType.SUB_ADMIN in roles
-    val isCr = UserRoleType.CR in roles || UserRoleType.CO_CR in roles
-    val isTeacher = auth?.user?.type == UserType.TEACHER
+    val sections = remember(
+        session,
+        uiState,
+        recent,
+        savedOfflineCount,
+        failedUpload,
+        activeUploads,
+        urgentReviewCount,
+    ) {
+        homeSectionsFor(
+            session = session,
+            uiState = uiState,
+            recent = recent,
+            savedOfflineCount = savedOfflineCount,
+            failedUpload = failedUpload,
+            activeUploads = activeUploads,
+            urgentReviewCount = urgentReviewCount,
+        )
+    }
+    var selectedSummaryTab by remember { mutableIntStateOf(0) }
+    val spacing = NoteKoiTokens.spacing
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(uiState.hasNetworkFailure) {
+        if (uiState.hasNetworkFailure) {
+            listState.scrollToItem(0)
+        }
+    }
 
     PullToRefreshBox(
         isRefreshing = uiState.isRefreshing,
@@ -435,436 +731,360 @@ fun HomeContent(
         modifier = modifier.fillMaxSize(),
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            contentPadding = PaddingValues(bottom = 172.dp),
+            verticalArrangement = Arrangement.spacedBy(spacing.lg),
         ) {
-            if (activeUploads.isNotEmpty()) {
-                items(activeUploads, key = { "active_upload_${it.id}" }) { upload ->
-                    Card(
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        ),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+            itemsIndexed(
+                items = sections,
+                key = { _, item -> item.key },
+                contentType = { _, item -> item::class.simpleName },
+            ) { index, section ->
+                val padded = if (section is HomeSection.HeroHeader) {
+                    Modifier
+                } else {
+                    Modifier.padding(horizontal = spacing.lg)
+                }
+
+                when (section) {
+                    is HomeSection.ActiveUpload -> Box(modifier = padded) {
+                        val ext = NoteKoiTokens.colors
+                        val upload = section.banner
+                        val message = if (upload.isIndeterminate) {
+                            "Queued: ${upload.title}"
+                        } else {
+                            "Uploading ${upload.title} · ${upload.progress}%"
+                        }
+                        HomeStatusStrip(
+                            icon = Icons.Outlined.CloudUpload,
+                            text = message,
+                            containerColor = ext.warningContainer,
+                            contentColor = ext.onWarningContainer,
+                            actionLabel = "Cancel",
+                            onClick = { onCancelUpload(upload.id) },
+                            progressFraction = if (upload.isIndeterminate) -1f else upload.progress / 100f,
+                        )
+                    }
+
+                    HomeSection.NetworkOfflineBanner -> Box(modifier = padded) {
+                        val ext = NoteKoiTokens.colors
+                        HomeStatusStrip(
+                            icon = Icons.Outlined.CloudOff,
+                            text = "Offline. Showing saved files.",
+                            containerColor = ext.warningContainer,
+                            contentColor = ext.onWarningContainer,
+                            actionLabel = "Open",
+                            onClick = onOpenSavedOffline,
+                        )
+                    }
+
+                    is HomeSection.FailedUpload -> Box(modifier = padded) {
+                        HomeStatusStrip(
+                            icon = Icons.Outlined.SyncProblem,
+                            text = "Upload failed: ${section.banner.title}",
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                            actionLabel = "Retry",
+                            onClick = { onRetryUpload(section.banner) },
+                        )
+                    }
+
+                    is HomeSection.VerificationRejected -> Box(modifier = padded) {
+                        HomeStatusStrip(
+                            icon = Icons.Outlined.ErrorOutline,
+                            text = section.reason,
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                            actionLabel = "Edit and resubmit",
+                            onClick = onOpenResubmit,
+                            maxLinesLargeFont = 2,
+                        )
+                    }
+
+                    is HomeSection.VerificationPending -> Box(modifier = padded) {
+                        val ext = NoteKoiTokens.colors
+                        HomeStatusStrip(
+                            icon = Icons.Outlined.HourglassTop,
+                            text = if (section.isTeacher) {
+                                "Verification pending. Your Sub Admin is reviewing your account."
+                            } else {
+                                "Verification pending. Your CR is reviewing your account."
+                            },
+                            containerColor = ext.warningContainer,
+                            contentColor = ext.onWarningContainer,
+                            actionLabel = null,
+                            onClick = null,
+                        )
+                    }
+
+                    is HomeSection.HeroHeader -> {
+                        val headerTopColor = if (section.isAdminTone) {
+                            NoteKoiTokens.colors.adminHeader
+                        } else {
+                            NoteKoiTokens.colors.headerGradientStart
+                        }
+                        val view = LocalView.current
+                        androidx.compose.runtime.DisposableEffect(view, headerTopColor) {
+                            val window = (view.context as? android.app.Activity)?.window
+                            val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+                            val previousLight = controller?.isAppearanceLightStatusBars
+                            @Suppress("DEPRECATION")
+                            val previousStatusColor = window?.statusBarColor
+                            @Suppress("DEPRECATION")
+                            window?.statusBarColor = headerTopColor.toArgb()
+                            controller?.isAppearanceLightStatusBars = false
+                            onDispose {
+                                if (previousLight != null) {
+                                    controller.isAppearanceLightStatusBars = previousLight
+                                }
+                                if (previousStatusColor != null) {
+                                    @Suppress("DEPRECATION")
+                                    window.statusBarColor = previousStatusColor
+                                }
+                            }
+                        }
+
+                        val fileWord = if (section.savedOfflineCount == 1) "file" else "files"
+                        val summaryState: NoteKoiSectionState<SegmentedSummaryData> = when {
+                            selectedSummaryTab == 1 -> NoteKoiSectionState.Ready(
+                                SegmentedSummaryData(
+                                    leftTabLabel = section.primaryTabLabel,
+                                    rightTabLabel = "Saved offline",
+                                    valueText = section.savedOfflineCount.toString(),
+                                    description = "$fileWord saved on this device for offline reading",
+                                    actionLabel = "Open",
+                                ),
+                            )
+                            !section.showPrimaryCount -> NoteKoiSectionState.Ready(
+                                SegmentedSummaryData(
+                                    leftTabLabel = section.primaryTabLabel,
+                                    rightTabLabel = "Saved offline",
+                                    valueText = "",
+                                    description = section.primaryDescription,
+                                    actionLabel = "Browse",
+                                ),
+                            )
+                            section.isCoursesLoading -> NoteKoiSectionState.Loading
+                            section.coursesError != null -> section.coursesError
+                            else -> NoteKoiSectionState.Ready(
+                                SegmentedSummaryData(
+                                    leftTabLabel = section.primaryTabLabel,
+                                    rightTabLabel = "Saved offline",
+                                    valueText = (section.primaryCount ?: 0).toString(),
+                                    description = section.primaryDescription,
+                                    actionLabel = "Open",
+                                ),
+                            )
+                        }
+
+                        val summaryHazeState = remember { HazeState() }
+                        OverlappingHeaderLayout(
+                            overlap = 36.dp,
+                            header = {
+                                BookHeader(
+                                    title = section.greeting,
+                                    subtitle = section.subtitle,
+                                    isAdminTone = section.isAdminTone,
+                                    searchPlaceholder = "Search notes and courses",
+                                    onSearchClick = onOpenLibrary,
+                                    onNotificationClick = onOpenInbox,
+                                    unreadNotificationCount = unreadNotificationCount,
+                                    bottomOverlapSpace = 44.dp,
+                                    applyStatusBarPadding = index == 0,
+                                    modifier = Modifier.haze(state = summaryHazeState),
+                                )
+                            },
+                            card = {
+                                SegmentedSummaryCard(
+                                    state = summaryState,
+                                    selectedIndex = selectedSummaryTab,
+                                    onSelectTab = { selectedSummaryTab = it },
+                                    onActionClick = {
+                                        if (selectedSummaryTab == 1) onOpenSavedOffline() else onOpenLibrary()
+                                    },
+                                    hazeState = summaryHazeState,
+                                    compactErrorTabs = section.primaryTabLabel to "Saved offline",
+                                    onRetry = onRetryCourses,
+                                    modifier = Modifier.padding(horizontal = spacing.lg),
+                                )
+                            },
+                        )
+                    }
+
+                    is HomeSection.UrgentConsoleRow -> Box(modifier = padded) {
+                        val hasUrgent = section.pendingCount > 0
+                        val ext = NoteKoiTokens.colors
+                        val label = when {
+                            section.pendingCount == 1 -> "1 item needs review"
+                            section.pendingCount > 1 -> "${section.pendingCount} items need review"
+                            else -> "Open Console"
+                        }
+                        Surface(
+                            onClick = onOpenConsole,
+                            color = if (hasUrgent) ext.warningContainer else MaterialTheme.colorScheme.surfaceContainer,
+                            contentColor = if (hasUrgent) ext.onWarningContainer else MaterialTheme.colorScheme.onSurface,
+                            shape = RoundedCornerShape(NoteKoiTokens.radii.lg),
+                            border = BorderStroke(
+                                NoteKoiTokens.sizes.hairline,
+                                if (hasUrgent) ext.onWarningContainer.copy(alpha = 0.25f) else MaterialTheme.colorScheme.outlineVariant,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = NoteKoiTokens.sizes.minTouchTarget),
                         ) {
                             Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = spacing.md, vertical = spacing.md),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(spacing.md),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.CloudUpload,
+                                    imageVector = if (hasUrgent) Icons.AutoMirrored.Outlined.FactCheck else Icons.Outlined.AdminPanelSettings,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(NoteKoiTokens.sizes.iconMd),
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = upload.title,
+                                        text = label,
                                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                        maxLines = 1,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                     )
-                                    val statusText = if (upload.isIndeterminate) {
-                                        upload.stage
-                                    } else {
-                                        "${upload.stage} ${upload.progress}%"
-                                    }
                                     Text(
-                                        text = listOfNotNull(
-                                            statusText,
-                                            upload.fileName.takeIf { it.isNotBlank() },
-                                        ).joinToString(" · "),
+                                        text = section.scopeLabel,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = (if (hasUrgent) ext.onWarningContainer else MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = 0.85f),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
-                                TextButton(onClick = { onCancelUpload(upload.id) }) {
-                                    Text("Cancel")
-                                }
+                                Icon(
+                                    imageVector = Icons.Outlined.ChevronRight,
+                                    contentDescription = "Open Console",
+                                    modifier = Modifier.size(NoteKoiTokens.sizes.iconMd),
+                                )
                             }
-                            if (upload.isIndeterminate) {
-                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+
+                    is HomeSection.ContinueReading -> Box(modifier = padded) {
+                        val first = section.items.firstOrNull()
+                        if (first != null) {
+                            val totalPages = first.totalPages
+                            val fraction = if (totalPages > 0) {
+                                (first.lastPage + 1).toFloat() / totalPages.toFloat()
                             } else {
-                                LinearProgressIndicator(
-                                    progress = { (upload.progress / 100f).coerceIn(0f, 1f) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
+                                0f
                             }
-                        }
-                    }
-                }
-            }
-
-            // =====================================================================
-            // SECTION 1: SINGLE ACTIONABLE STATUS CARD (STRICT PRIORITY LADDER)
-            // =====================================================================
-            when {
-                // 1. Offline Mode (Highest priority banner)
-                auth?.isOffline == true -> {
-                    item {
-                        NoteKoiActionStatusCard(
-                            title = "You are offline",
-                            subtitle = "Saved files — including encrypted Protected notes — remain readable offline.",
-                            actionLabel = "Open Saved offline",
-                            icon = Icons.Outlined.CloudOff,
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            onAction = onOpenSavedOffline,
-                        )
-                    }
-                }
-
-                // 2. WorkManager Upload Failed
-                failedUpload != null -> {
-                    item {
-                        NoteKoiActionStatusCard(
-                            title = "Upload failed: ${failedUpload.title}",
-                            subtitle = failedUpload.errorMessage,
-                            actionLabel = "Retry upload",
-                            icon = Icons.Outlined.SyncProblem,
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                            onAction = { onRetryUpload(failedUpload) },
-                            secondaryActionLabel = "Dismiss",
-                            onSecondaryAction = onDismissFailedUpload,
-                        )
-                    }
-                }
-
-                // 3. Verification Gate (Rejected or Pending)
-                auth?.user?.profile?.verificationStatus == ProfileVerificationStatus.REJECTED -> {
-                    item {
-                        NoteKoiActionStatusCard(
-                            title = "Profile verification rejected",
-                            subtitle = auth.user.profile?.rejectedReason ?: "Update your registration details and resubmit.",
-                            actionLabel = "Edit & Resubmit",
-                            icon = Icons.Outlined.ErrorOutline,
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                            onAction = onOpenResubmit,
-                        )
-                    }
-                }
-
-                auth?.user?.profile?.verificationStatus == ProfileVerificationStatus.PENDING_VERIFICATION -> {
-                    item {
-                        val extended = LocalNoteKoiColors.current
-                        NoteKoiActionStatusCard(
-                            title = "Verification pending",
-                            subtitle = if (isTeacher) "Your college Sub Admin is reviewing your faculty account. Browse Platform resources in the meantime."
-                            else "Your batch CR / Co-CR is reviewing your account. Browse Platform resources in the meantime.",
-                            actionLabel = "Browse Library",
-                            icon = Icons.Outlined.HourglassTop,
-                            containerColor = extended.warningContainer,
-                            contentColor = extended.onWarningContainer,
-                            onAction = onOpenLibrary,
-                        )
-                    }
-                }
-
-                // 4. Role Action Cards (Live counts, deep-linking to Authority Sidebar)
-                isPlatformAdmin -> {
-                    item {
-                        val healthLabel = when (uiState.isSystemHealthy) {
-                            true -> "Healthy"
-                            false -> "Degraded"
-                            null -> "Checking..."
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            NoteKoiActionStatusCard(
-                                title = "Platform Health & Overrides",
-                                subtitle = "System status: $healthLabel. Open the Authority Console to inspect semesters, structure, and audit logs.",
-                                actionLabel = "Open Console",
-                                icon = Icons.Outlined.Dns,
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                onAction = onOpenAdmin,
+                            val subtitle = if (totalPages > 0) {
+                                "Page ${first.lastPage + 1} of $totalPages"
+                            } else {
+                                first.courseName
+                            }
+                            ContinueCard(
+                                sectionTitle = "Continue reading",
+                                state = NoteKoiSectionState.Ready(
+                                    ContinueCardData(
+                                        title = first.title,
+                                        subtitle = subtitle,
+                                        progressFraction = fraction,
+                                        isProtected = first.isProtected,
+                                    ),
+                                ),
+                                onClick = { onOpenResource(first.resourceId) },
                             )
-
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.LaptopMac,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.secondary,
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                    Text(
-                                        text = "Heavy bulk institutional setup is also available on the NoteKoi Web Console.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                isSubAdmin -> {
-                    item {
-                        val summary = "${uiState.subAdminPendingTeachersCount} teacher verification(s), " +
-                            "${uiState.subAdminPendingReportsCount} report(s), and " +
-                            "${uiState.subAdminPendingDeletionsCount} deletion request(s) in your college."
-                        NoteKoiActionStatusCard(
-                            title = "College Governance Hub",
-                            subtitle = summary,
-                            actionLabel = "Open Console",
-                            icon = Icons.Outlined.AccountBalance,
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            onAction = onOpenReview,
-                        )
-                    }
-                }
-
-                isCr -> {
-                    item {
-                        val totalPending = uiState.crPendingUploadsCount + uiState.crPendingStudentsCount
-                        val subtitle = if (totalPending > 0) {
-                            "${uiState.crPendingUploadsCount} pending upload(s) and ${uiState.crPendingStudentsCount} student verification(s) awaiting review."
                         } else {
-                            "Your batch moderation queue is clear. Open CR Controls to manage categories or batch members."
-                        }
-                        NoteKoiActionStatusCard(
-                            title = "CR Moderation Queue",
-                            subtitle = subtitle,
-                            actionLabel = "Open CR Controls",
-                            icon = Icons.AutoMirrored.Outlined.FactCheck,
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            onAction = onOpenReview,
-                        )
-                    }
-                }
-            }
-
-            // =====================================================================
-            // SECTION 2: CONTINUE READING / RECENT READING CAROUSEL (ROOM)
-            // =====================================================================
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = if (isTeacher) "Recent uploads & reads" else "Continue reading",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-
-                    if (recent.isNotEmpty()) {
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            contentPadding = PaddingValues(horizontal = 2.dp),
-                        ) {
-                            items(recent, key = { it.resourceId }) { item ->
-                                NoteKoiContinueReadingCard(
-                                    title = item.title,
-                                    courseLabel = item.courseName,
-                                    versionLabel = "p.${item.lastPage + 1}/${item.totalPages}",
-                                    isProtected = item.isProtected,
-                                    statusLabel = if (item.isProtected) "Vault" else "Recent",
-                                    statusIcon = if (item.isProtected) Icons.Outlined.Lock else Icons.Outlined.AutoStories,
-                                    onClick = { onOpenResource(item.resourceId) },
-                                )
-                            }
-                        }
-                    } else {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            ) {
-                                Surface(
-                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    shape = RoundedCornerShape(8.dp),
-                                    modifier = Modifier.size(44.dp),
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.AutoStories,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(24.dp),
-                                        )
-                                    }
-                                }
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                                ) {
-                                    Text(
-                                        text = "No recent notes",
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    )
-                                    Text(
-                                        text = "Open any lecture slides or notes from the Library to resume reading here.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
+                            ContinueCard(
+                                sectionTitle = "Continue reading",
+                                state = NoteKoiSectionState.Empty(
+                                    title = "No recent notes",
+                                    message = "Open any lecture slides or notes from the Library to resume reading here.",
+                                ),
+                                onClick = onOpenLibrary,
+                            )
                         }
                     }
-                }
-            }
 
-            // =====================================================================
-            // SECTION 3: LIVE PRIMARY TASK LIST / FEEDS
-            // =====================================================================
-            if (isPlatformAdmin || isSubAdmin) {
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            text = if (isPlatformAdmin) "Recent platform activity" else "Recent college governance",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-
-                        if (uiState.isLoading && uiState.activities.isEmpty()) {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                        } else if (uiState.activities.isEmpty()) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(
-                                    text = "No recent governance activity to show right now.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(16.dp),
-                                )
-                            }
-                        } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                uiState.activities.forEach { act ->
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.surfaceContainer,
-                                        shape = RoundedCornerShape(12.dp),
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(14.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        ) {
-                                            Surface(
-                                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                                shape = RoundedCornerShape(8.dp),
-                                                modifier = Modifier.size(38.dp),
-                                            ) {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    Icon(
-                                                        imageVector = Icons.Outlined.CheckCircle,
-                                                        contentDescription = null,
-                                                        tint = MaterialTheme.colorScheme.primary,
-                                                        modifier = Modifier.size(20.dp),
-                                                    )
-                                                }
-                                            }
-                                            Column(
-                                                modifier = Modifier.weight(1f),
-                                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                                            ) {
-                                                Text(
-                                                    text = act.title,
-                                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                                )
-                                                if (act.meta.isNotBlank()) {
-                                                    Text(
-                                                        text = act.meta,
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            } else {
-                // Student / Teacher / CR Live Courses List
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    is HomeSection.CoursesPreview -> Column(
+                        modifier = padded.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(spacing.sm),
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = if (isTeacher) "My linked courses" else uiState.semesterTitle,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                text = section.title,
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
                             )
                             TextButton(
                                 onClick = onOpenLibrary,
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                modifier = Modifier.defaultMinSize(minHeight = NoteKoiTokens.sizes.minTouchTarget),
                             ) {
                                 Text(
-                                    text = "See all",
+                                    text = if (section.hasMore) "See all (${section.totalCount})" else "See all",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
                             }
                         }
 
-                        if (uiState.isLoading && uiState.courses.isEmpty()) {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                        } else if (uiState.courses.isEmpty()) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                modifier = Modifier.fillMaxWidth(),
+                        when (val cs = section.state) {
+                            is NoteKoiSectionState.Loading -> NoteKoiInlineStateCard(
+                                title = "Loading courses…",
+                                message = "Fetching your current courses.",
+                                icon = Icons.Outlined.AutoStories,
+                                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                isLoading = true,
+                            )
+                            is NoteKoiSectionState.Empty -> NoteKoiInlineStateCard(
+                                title = cs.title,
+                                message = cs.message,
+                                icon = Icons.Outlined.AutoStories,
+                                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                actionLabel = cs.actionLabel,
+                                onAction = onOpenLibrary,
+                            )
+                            is NoteKoiSectionState.Error -> NoteKoiCompactRetryRow(
+                                message = if (uiState.hasNetworkFailure) {
+                                    "Couldn't load courses"
+                                } else {
+                                    cs.message
+                                },
+                                retryLabel = cs.retryLabel,
+                                onRetry = onRetryCourses,
+                            )
+                            is NoteKoiSectionState.Offline -> NoteKoiInlineStateCard(
+                                title = cs.title,
+                                message = cs.message,
+                                icon = Icons.Outlined.CloudOff,
+                                containerColor = NoteKoiTokens.colors.warningContainer,
+                                contentColor = NoteKoiTokens.colors.onWarningContainer,
+                                actionLabel = cs.actionLabel,
+                                onAction = onRetryCourses,
+                            )
+                            is NoteKoiSectionState.Ready -> Column(
+                                verticalArrangement = Arrangement.spacedBy(spacing.sm),
                             ) {
-                                Text(
-                                    text = if (auth?.isOffline == true) {
-                                        "Course catalog is unavailable while offline. Open Saved offline or reconnect to browse."
-                                    } else if (isTeacher) {
-                                        "No linked courses yet. Open Library to link courses you teach."
-                                    } else {
-                                        "No courses available yet. Open Library to browse resources."
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(16.dp),
-                                )
-                            }
-                        } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                uiState.courses.forEach { course ->
+                                cs.data.forEach { course ->
                                     NoteKoiCourseCard(
                                         codeLabel = course.code,
                                         title = course.name,
-                                        subtitle = "${course.teacherOrDept} • ${course.fileCount} files",
+                                        subtitle = course.teacherOrDept,
                                         fileCount = course.fileCount,
-                                        onClick = onOpenLibrary,
+                                        onClick = {
+                                            val raw = course.rawCourse
+                                            if (raw != null) onOpenCourse(raw) else onOpenLibrary()
+                                        },
                                     )
                                 }
                             }
@@ -876,32 +1096,236 @@ fun HomeContent(
     }
 }
 
+@Composable
+private fun OverlappingHeaderLayout(
+    overlap: Dp,
+    header: @Composable () -> Unit,
+    card: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Layout(
+        contents = listOf(header, card),
+        modifier = modifier.fillMaxWidth(),
+    ) { (headerMeasurables, cardMeasurables), constraints ->
+        val headerPlaceable = headerMeasurables.first().measure(constraints.copy(minHeight = 0))
+        val cardPlaceable = cardMeasurables.first().measure(constraints.copy(minHeight = 0))
+        val overlapPx = overlap.roundToPx().coerceAtMost(headerPlaceable.height / 2)
+        val totalHeight = (headerPlaceable.height + cardPlaceable.height - overlapPx)
+            .coerceAtLeast(headerPlaceable.height)
+        layout(constraints.maxWidth, totalHeight) {
+            headerPlaceable.placeRelative(0, 0)
+            cardPlaceable.placeRelative(0, (headerPlaceable.height - overlapPx).coerceAtLeast(0))
+        }
+    }
+}
+
+/**
+ * Slim status strip (~48dp) rendered directly beneath the summary card.
+ * Stays single-line at normal font size; at large font (>= 1.3x), wraps up to
+ * [maxLinesLargeFont] lines and stacks the text action underneath so text isn't cut off.
+ * Uses soft theme container tokens with AA+ contrast and zero filled buttons.
+ */
+@Composable
+private fun HomeStatusStrip(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    text: String,
+    containerColor: androidx.compose.ui.graphics.Color,
+    contentColor: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    onClick: (() -> Unit)? = null,
+    progressFraction: Float? = null,
+    maxLinesLargeFont: Int = 3,
+) {
+    val spacing = NoteKoiTokens.spacing
+    val sizes = NoteKoiTokens.sizes
+    val shape = RoundedCornerShape(NoteKoiTokens.radii.md)
+    val border = BorderStroke(sizes.hairline, contentColor.copy(alpha = 0.18f))
+    val isLargeFont = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f
+
+    val innerContent: @Composable () -> Unit = {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            if (isLargeFont) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .padding(horizontal = spacing.md, vertical = spacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(spacing.xs),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = contentColor,
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .size(18.dp),
+                        )
+                        Text(
+                            text = text,
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                            color = contentColor,
+                            maxLines = maxLinesLargeFont,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (!actionLabel.isNullOrBlank()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            Text(
+                                text = actionLabel,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = contentColor,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .padding(horizontal = spacing.md, vertical = spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = contentColor,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                        color = contentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (!actionLabel.isNullOrBlank()) {
+                        Text(
+                            text = actionLabel,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = contentColor,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+            }
+            if (progressFraction != null) {
+                val ext = NoteKoiTokens.colors
+                if (progressFraction < 0f) {
+                    LinearProgressIndicator(
+                        color = ext.progress,
+                        trackColor = ext.progressTrack,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = spacing.md),
+                    )
+                } else {
+                    LinearProgressIndicator(
+                        progress = { progressFraction.coerceIn(0f, 1f) },
+                        color = ext.progress,
+                        trackColor = ext.progressTrack,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = spacing.md),
+                    )
+                }
+            }
+        }
+    }
+
+    if (onClick != null) {
+        Surface(
+            onClick = onClick,
+            shape = shape,
+            color = containerColor,
+            contentColor = contentColor,
+            border = border,
+            modifier = modifier.fillMaxWidth(),
+            content = innerContent,
+        )
+    } else {
+        Surface(
+            shape = shape,
+            color = containerColor,
+            contentColor = contentColor,
+            border = border,
+            modifier = modifier.fillMaxWidth(),
+            content = innerContent,
+        )
+    }
+}
+
 // =============================================================================
-// ANDROID STUDIO PREVIEWS
+// PREVIEWS
 // =============================================================================
 
-@Preview(
-    name = "Home - Student (Warm Paper Light)",
-    showBackground = true,
-    widthDp = 390,
-    heightDp = 844,
+private fun previewStudentSession(
+    status: ProfileVerificationStatus = ProfileVerificationStatus.ACTIVE,
+    reason: String? = null,
+) = SessionState.Authenticated(
+    user = MeResponse(
+        id = "preview-s1",
+        name = "Nadia Islam",
+        email = "nadia@rc.edu.bd",
+        type = UserType.STUDENT,
+        accountStatus = AccountStatus.ACTIVE,
+        roles = emptyList(),
+        profile = UserProfileView(
+            kind = "student",
+            id = "p-s1",
+            college = EntityRef("c1", "Rajshahi College"),
+            department = EntityRef("d1", "CSE"),
+            session = EntityRef("s1", "2023-24"),
+            verificationStatus = status,
+            rejectedReason = reason,
+        ),
+    ),
+    isOffline = false,
 )
+
+private fun previewCourses(count: Int = 3): List<HomeCourseItem> = (1..count).map { i ->
+    HomeCourseItem(
+        id = "c$i",
+        code = "CSE-310$i",
+        name = if (i == 1) "Data Structures & Algorithms" else "Course $i — Systems & Architecture",
+        teacherOrDept = "Dr. Mahmudul Hasan",
+        fileCount = 8 + i,
+    )
+}
+
+@Preview(name = "Home - Student (Light)", showBackground = true, widthDp = 390, heightDp = 920)
 @Composable
 fun HomeStudentLightPreview() {
+    val list = previewCourses(7)
     NoteKoiTheme(darkTheme = false) {
         HomeContent(
-            session = SessionState.Guest,
+            session = previewStudentSession(),
             uiState = HomeUiState(
-                semesterTitle = "Semester 5 courses",
-                courses = listOf(
-                    HomeCourseItem("c1", "CSE-3101", "Algorithms & Problem Solving", "Dr. Mahmudul Hasan", 18),
-                    HomeCourseItem("c2", "CSE-3103", "Operating Systems", "Engr. Farhana Ahmed", 14),
-                ),
+                semesterName = "Semester 4",
+                semesterTitle = "Semester 4 courses",
+                courses = list,
+                coursesState = NoteKoiSectionState.Ready(list),
             ),
             recent = listOf(
-                ReadingProgressEntity("u1", "r1", "Graph Algorithms — Sir's Slides", "CSE-3101", "application/pdf", true, 3, 18, System.currentTimeMillis()),
-                ReadingProgressEntity("u1", "r2", "Operating Systems Lab Manual", "CSE-3103", "application/pdf", false, 5, 24, System.currentTimeMillis()),
+                ReadingProgressEntity("u1", "r1", "Data Structures: Trees", "CSE-3101", "application/pdf", false, 11, 30, 100L),
             ),
+            savedOfflineCount = 5,
+            unreadNotificationCount = 3,
             failedUpload = null,
             onRefresh = {},
             onOpenSavedOffline = {},
@@ -916,28 +1340,77 @@ fun HomeStudentLightPreview() {
     }
 }
 
-@Preview(
-    name = "Home - CR Moderator (Pine Charcoal Dark)",
-    showBackground = true,
-    widthDp = 390,
-    heightDp = 844,
-)
+@Preview(name = "Home - Student (Dark)", showBackground = true, widthDp = 390, heightDp = 920)
+@Composable
+fun HomeStudentDarkPreview() {
+    val list = previewCourses(3)
+    NoteKoiTheme(darkTheme = true) {
+        HomeContent(
+            session = previewStudentSession(),
+            uiState = HomeUiState(
+                semesterName = "Semester 4",
+                semesterTitle = "Semester 4 courses",
+                courses = list,
+                coursesState = NoteKoiSectionState.Ready(list),
+            ),
+            recent = listOf(
+                ReadingProgressEntity("u1", "r1", "Data Structures: Trees", "CSE-3101", "application/pdf", true, 11, 30, 100L),
+            ),
+            savedOfflineCount = 2,
+            failedUpload = null,
+            onRefresh = {},
+            onOpenSavedOffline = {},
+            onOpenResubmit = {},
+            onOpenResource = {},
+            onOpenLibrary = {},
+            onOpenReview = {},
+            onOpenAdmin = {},
+            onRetryUpload = {},
+            onDismissFailedUpload = {},
+        )
+    }
+}
+
+@Preview(name = "Home - Student Error & Offline (Light)", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun HomeStudentErrorPreview() {
+    NoteKoiTheme(darkTheme = false) {
+        HomeContent(
+            session = previewStudentSession(),
+            uiState = HomeUiState(
+                hasNetworkFailure = true,
+                coursesState = NoteKoiSectionState.Error(
+                    title = "No connection",
+                    message = "Unable to reach the server.",
+                ),
+            ),
+            recent = emptyList(),
+            savedOfflineCount = 4,
+            failedUpload = null,
+            onRefresh = {},
+            onOpenSavedOffline = {},
+            onOpenResubmit = {},
+            onOpenResource = {},
+            onOpenLibrary = {},
+            onOpenReview = {},
+            onOpenAdmin = {},
+            onRetryUpload = {},
+            onDismissFailedUpload = {},
+        )
+    }
+}
+
+@Preview(name = "Home - CR Moderator (Dark)", showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
 fun HomeCrDarkPreview() {
     val crSession = SessionState.Authenticated(
-        user = com.notekoi.core.model.MeResponse(
+        user = MeResponse(
             id = "u1",
             name = "Arafat Rahman",
             email = "arafat.cse23@rc.edu.bd",
             type = UserType.STUDENT,
-            accountStatus = com.notekoi.core.model.AccountStatus.ACTIVE,
-            roles = listOf(
-                com.notekoi.core.model.PublicRole(
-                    id = "r1",
-                    role = UserRoleType.CR,
-                    scope = com.notekoi.core.model.RoleScope.DEPARTMENT_SESSION,
-                ),
-            ),
+            accountStatus = AccountStatus.ACTIVE,
+            roles = listOf(PublicRole(id = "r1", role = UserRoleType.CR, scope = RoleScope.DEPARTMENT_SESSION)),
             profile = null,
         ),
         isOffline = false,
@@ -945,102 +1418,10 @@ fun HomeCrDarkPreview() {
     NoteKoiTheme(darkTheme = true) {
         HomeContent(
             session = crSession,
-            uiState = HomeUiState(
-                crPendingUploadsCount = 4,
-                crPendingStudentsCount = 6,
-            ),
+            uiState = HomeUiState(),
+            urgentReviewCount = 10,
             recent = emptyList(),
             failedUpload = null,
-            onRefresh = {},
-            onOpenSavedOffline = {},
-            onOpenResubmit = {},
-            onOpenResource = {},
-            onOpenLibrary = {},
-            onOpenReview = {},
-            onOpenAdmin = {},
-            onRetryUpload = {},
-            onDismissFailedUpload = {},
-        )
-    }
-}
-
-@Preview(
-    name = "Home - Offline Mode (Warm Paper Light)",
-    showBackground = true,
-    widthDp = 390,
-    heightDp = 844,
-)
-@Composable
-fun HomeOfflinePreview() {
-    val offlineSession = SessionState.Authenticated(
-        user = com.notekoi.core.model.MeResponse(
-            id = "u1",
-            name = "Arafat Rahman",
-            email = "arafat.cse23@rc.edu.bd",
-            type = UserType.STUDENT,
-            accountStatus = com.notekoi.core.model.AccountStatus.ACTIVE,
-            roles = emptyList(),
-            profile = null,
-        ),
-        isOffline = true,
-    )
-    NoteKoiTheme(darkTheme = false) {
-        HomeContent(
-            session = offlineSession,
-            uiState = HomeUiState(),
-            recent = listOf(
-                ReadingProgressEntity("u1", "r1", "Graph Algorithms — Sir's Slides", "CSE-3101", "application/pdf", true, 3, 18, System.currentTimeMillis()),
-            ),
-            failedUpload = null,
-            onRefresh = {},
-            onOpenSavedOffline = {},
-            onOpenResubmit = {},
-            onOpenResource = {},
-            onOpenLibrary = {},
-            onOpenReview = {},
-            onOpenAdmin = {},
-            onRetryUpload = {},
-            onDismissFailedUpload = {},
-        )
-    }
-}
-
-@Preview(
-    name = "Home - Rejected & Failed Upload (Warm Paper Light)",
-    showBackground = true,
-    widthDp = 390,
-    heightDp = 844,
-)
-@Composable
-fun HomeRejectedAndFailedPreview() {
-    val rejectedSession = SessionState.Authenticated(
-        user = com.notekoi.core.model.MeResponse(
-            id = "u1",
-            name = "Arafat Rahman",
-            email = "arafat.cse23@rc.edu.bd",
-            type = UserType.STUDENT,
-            accountStatus = com.notekoi.core.model.AccountStatus.ACTIVE,
-            roles = emptyList(),
-            profile = com.notekoi.core.model.UserProfileView(
-                kind = "student",
-                id = "p1",
-                college = com.notekoi.core.model.EntityRef("col1", "Rajshahi College"),
-                regNo = "2303018",
-                verificationStatus = ProfileVerificationStatus.REJECTED,
-                rejectedReason = "RegNo (2303018) does not match CSE 2023-24 batch roster.",
-            ),
-        ),
-        isOffline = false,
-    )
-    val dummyRetryData = androidx.work.Data.Builder().putString(UploadWorker.KEY_TITLE, "Algorithms_Review.pdf").build()
-    val failed = FailedUploadBanner("Algorithms_Review.pdf", "Network connection dropped during chunk transmission.", dummyRetryData)
-
-    NoteKoiTheme(darkTheme = false) {
-        HomeContent(
-            session = rejectedSession,
-            uiState = HomeUiState(),
-            recent = emptyList(),
-            failedUpload = failed,
             onRefresh = {},
             onOpenSavedOffline = {},
             onOpenResubmit = {},

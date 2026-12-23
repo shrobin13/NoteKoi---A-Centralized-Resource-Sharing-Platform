@@ -1,5 +1,6 @@
 package com.notekoi.app
 
+import com.notekoi.core.auth.SessionState
 import com.notekoi.core.model.AccountStatus
 import com.notekoi.core.model.EntityRef
 import com.notekoi.core.model.MeResponse
@@ -196,5 +197,64 @@ class AuthorityNavigationTest {
             .forEach { nonAdminDest ->
                 assertNull(adminDestinationFor(nonAdminDest))
             }
+    }
+
+    @Test
+    fun `consoleHubItemsFor excludes ADMIN_HEALTH so Platform Admin shows 9 rows`() {
+        val admin = makeUser(type = UserType.PLATFORM_ADMIN)
+        val section = authoritySectionsFor(admin).single()
+        val hubItems = consoleHubItemsFor(section)
+        assertEquals(9, hubItems.size)
+        assertTrue(AuthorityDestination.ADMIN_HEALTH !in hubItems)
+        assertEquals(AuthorityDestination.ADMIN_COLLEGES, defaultAuthorityDestinationFor(admin))
+    }
+
+    @Test
+    fun `deduplicatedPendingTotal does not double-count reports for dual-role CR plus Sub Admin`() {
+        val counts = mapOf(
+            AuthorityDestination.CR_UPLOAD_QUEUE to 2,
+            AuthorityDestination.CR_STUDENT_VERIFICATION to 1,
+            AuthorityDestination.CR_BATCH_REPORTS to 3,
+            AuthorityDestination.SUBADMIN_TEACHER_VERIFICATION to 1,
+            AuthorityDestination.SUBADMIN_REPORTS to 3,
+            AuthorityDestination.SUBADMIN_DELETIONS to 1,
+            AuthorityDestination.SUBADMIN_ESCALATIONS to 1,
+        )
+        assertEquals(9, deduplicatedPendingTotal(counts))
+    }
+
+    @Test
+    fun `rootTabsFor shows Console tab strictly for authority roles`() {
+        assertEquals(
+            listOf(RootTab.LIBRARY, RootTab.SAVED_OFFLINE, RootTab.ACCOUNT),
+            rootTabsFor(SessionState.Guest),
+        )
+        assertEquals(
+            listOf(RootTab.HOME, RootTab.LIBRARY, RootTab.MY_SPACE, RootTab.PROFILE),
+            rootTabsFor(SessionState.Authenticated(makeUser(type = UserType.STUDENT))),
+        )
+        assertEquals(
+            listOf(RootTab.HOME, RootTab.LIBRARY, RootTab.MY_SPACE, RootTab.PROFILE),
+            rootTabsFor(SessionState.Authenticated(makeUser(type = UserType.TEACHER))),
+        )
+        val cr = makeUser(
+            roles = listOf(PublicRole("r1", UserRoleType.CR, RoleScope.DEPARTMENT_SESSION)),
+        )
+        assertEquals(
+            listOf(RootTab.HOME, RootTab.LIBRARY, RootTab.MY_SPACE, RootTab.CONSOLE, RootTab.PROFILE),
+            rootTabsFor(SessionState.Authenticated(cr)),
+        )
+        val teacherSubAdmin = makeUser(
+            type = UserType.TEACHER,
+            roles = listOf(PublicRole("r2", UserRoleType.SUB_ADMIN, RoleScope.COLLEGE)),
+        )
+        assertEquals(
+            listOf(RootTab.HOME, RootTab.LIBRARY, RootTab.MY_SPACE, RootTab.CONSOLE, RootTab.PROFILE),
+            rootTabsFor(SessionState.Authenticated(teacherSubAdmin)),
+        )
+        assertEquals(
+            listOf(RootTab.HOME, RootTab.LIBRARY, RootTab.MY_SPACE, RootTab.CONSOLE, RootTab.PROFILE),
+            rootTabsFor(SessionState.Authenticated(makeUser(type = UserType.PLATFORM_ADMIN))),
+        )
     }
 }
